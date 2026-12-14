@@ -191,7 +191,8 @@ public final class XipSign extends XipSignApi {
     }
 
     /**
-     * Sends each call with an HTTP client of your own making. It is set to follow no redirect.
+     * Sends each call with an HTTP client of your own making. It is set to follow no redirect, and
+     * to use no proxy where the base URL is http.
      *
      * @param httpClient the builder of your HTTP client
      * @return this builder
@@ -222,11 +223,16 @@ public final class XipSign extends XipSignApi {
     }
 
     private ApiClient configured() {
+      httpClient.followRedirects(HttpClient.Redirect.NEVER);
+      // Over http, a proxy would read the key as written: a call over http goes straight to this
+      // machine, whatever proxy the HTTP client given or the JVM's default selector names, which
+      // the JDK's client takes where its builder names none. Over https, the key crosses a proxy
+      // sealed by TLS, and the client keeps the proxy it has.
+      if ("http".equalsIgnoreCase(baseUrl.getScheme())) {
+        httpClient.proxy(HttpClient.Builder.NO_PROXY);
+      }
       ApiClient client =
-          new ApiClient(
-              httpClient.followRedirects(HttpClient.Redirect.NEVER),
-              ApiClient.createDefaultObjectMapper(),
-              baseUrl.toString());
+          new ApiClient(httpClient, ApiClient.createDefaultObjectMapper(), baseUrl.toString());
       int port = baseUrl.getPort();
       String origin =
           baseUrl.getScheme() + "://" + baseUrl.getHost() + (port == -1 ? "" : ":" + port);

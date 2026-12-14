@@ -3,12 +3,20 @@ package com.xiphub.xipsign.sdk;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.sun.net.httpserver.HttpHandler;
+import com.sun.net.httpserver.HttpServer;
 import com.xiphub.xipsign.sdk.model.ApiErrorObject;
 import com.xiphub.xipsign.sdk.model.CreateEnvelopeFromTemplate;
 import com.xiphub.xipsign.sdk.model.CreateSigningSession;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.net.ProxySelector;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.net.http.HttpClient;
@@ -22,14 +30,19 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
 import org.junit.jupiter.api.Test;
 
 /**
  * The client: it starts only with a key a header can carry, naming the call it was given to; calls
- * https addresses and this machine's alone, and sends the key only there; names itself and the
- * version it is made from; prints no key; follows no redirect; stops a call at its time; reads a
- * refusal in the API's words and keeps nothing of any other answer; and refuses an id that would
- * name another path before anything is sent.
+ * https addresses and this machine's alone, and sends the key only there; calls this machine over
+ * http through no proxy, the one the JVM gives every client among them, and https through the
+ * client's own; names itself and the version it is made from; prints no key; follows no redirect;
+ * stops a call at its time, one whose answer keeps coming among them, and an interrupted one as an
+ * interrupt; reads a refusal in the API's words, with its headers, and keeps nothing of any other
+ * answer, two objects or a look-alike among them; and refuses an id that would name another path
+ * before anything is sent.
  */
 class XipSignTest {
 
@@ -70,6 +83,35 @@ class XipSignTest {
             ApiException.class,
             () -> clientOf(StandIn.answering(200, "<html></html>")).getEnvelope(ID))
         .getMessage();
+  }
+
+  // A server on this machine's loopback address that answers each request by handler, on daemon
+  // threads of its own, so that a handler still writing holds nothing up.
+  private static HttpServer serving(HttpHandler handler) throws IOException {
+    HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext("/", handler);
+    server.setExecutor(
+        Executors.newCachedThreadPool(
+            run -> {
+              Thread thread = new Thread(run, "stand-in server");
+              thread.setDaemon(true);
+              return thread;
+            }));
+    server.start();
+    return server;
+  }
+
+  // Answers each request with the envelope, keeping the Authorization it carried.
+  private static HttpHandler answeringTheEnvelope(List<String> authorizations) {
+    return exchange -> {
+      authorizations.add(String.valueOf(exchange.getRequestHeaders().getFirst("Authorization")));
+      byte[] body = ENVELOPE.getBytes(StandardCharsets.UTF_8);
+      exchange.getResponseHeaders().set("Content-Type", "application/json");
+      exchange.sendResponseHeaders(200, body.length);
+      try (OutputStream out = exchange.getResponseBody()) {
+        out.write(body);
+      }
+    };
   }
 
   @Test
@@ -176,6 +218,63 @@ class XipSignTest {
   }
 
   @Test
+  void anHttpAddressIsCalledThroughNoProxyAndAnHttpsOneThroughTheClientsOwn() {
+    ProxySelector given =
+        ProxySelector.of(InetSocketAddress.createUnresolved("proxy.example.com", 3128));
+    for (String url :
+        new String[] {
+          "http://localhost:8080",
+          "http://127.0.0.1:3000",
+          "http://[::1]:3000",
+          "HTTP://localhost:8080"
+        }) {
+      StandIn standIn = StandIn.answering(200, ENVELOPE);
+      standIn.proxy(given);
+
+      XipSign.builder(KEY).baseUrl(url).httpClient(standIn).build();
+
+      assertSame(HttpClient.Builder.NO_PROXY, standIn.proxy, url);
+    }
+    StandIn kept = StandIn.answering(200, ENVELOPE);
+    kept.proxy(given);
+    StandIn unset = StandIn.answering(200, ENVELOPE);
+
+    XipSign.builder(KEY).baseUrl("https://api.example.com").httpClient(kept).build();
+    XipSign.builder(KEY).httpClient(unset).build();
+
+    assertSame(given, kept.proxy);
+    assertNull(unset.proxy);
+  }
+
+  // The JDK's client takes the JVM's default proxy selector where its builder names none, and a
+  // host app can set that default for every client in its JVM.
+  @Test
+  void aProxyTheJvmGivesEveryClientGetsNothingFromAnHttpAddress() throws Exception {
+    List<String> atTheApi = new CopyOnWriteArrayList<>();
+    List<String> atTheProxy = new CopyOnWriteArrayList<>();
+    HttpServer api = serving(answeringTheEnvelope(atTheApi));
+    HttpServer proxy = serving(answeringTheEnvelope(atTheProxy));
+    ProxySelector before = ProxySelector.getDefault();
+    try {
+      ProxySelector.setDefault(ProxySelector.of(proxy.getAddress()));
+      XipSign client =
+          XipSign.builder(KEY)
+              .baseUrl("http://127.0.0.1:" + api.getAddress().getPort())
+              .timeout(Duration.ofSeconds(10))
+              .build();
+
+      client.getEnvelope(ID);
+
+      assertEquals(List.of("Bearer " + KEY), atTheApi);
+      assertEquals(List.of(), atTheProxy);
+    } finally {
+      ProxySelector.setDefault(before);
+      api.stop(0);
+      proxy.stop(0);
+    }
+  }
+
+  @Test
   void aCallWaitsAsLongAsTheDefaultUnlessToldAnotherTime() throws ApiException {
     StandIn usual = StandIn.answering(200, ENVELOPE);
     StandIn shorter = StandIn.answering(200, ENVELOPE);
@@ -200,6 +299,65 @@ class XipSignTest {
     assertInstanceOf(HttpTimeoutException.class, thrown.getCause());
   }
 
+  // The JDK's own request timeout ends once the answer's headers are in, on Java 11 and 21: a
+  // server that sends them and then keeps sending the body is cut off at the call's time all the
+  // same.
+  @Test
+  void aCallWhoseAnswerKeepsComingStopsAtItsTime() throws Exception {
+    HttpServer server =
+        serving(
+            exchange -> {
+              exchange.getResponseHeaders().set("Content-Type", "application/json");
+              exchange.sendResponseHeaders(200, 0);
+              try (OutputStream out = exchange.getResponseBody()) {
+                out.write("{\"title\":\"".getBytes(StandardCharsets.UTF_8));
+                for (int sent = 0; sent < 3_000; sent++) {
+                  out.write('a');
+                  out.flush();
+                  Thread.sleep(10);
+                }
+              } catch (IOException gone) {
+                // The client stopped reading.
+              } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+              }
+            });
+    try {
+      XipSign client =
+          XipSign.builder(KEY)
+              .baseUrl("http://127.0.0.1:" + server.getAddress().getPort())
+              .timeout(Duration.ofMillis(500))
+              .build();
+      long start = System.nanoTime();
+
+      ApiException thrown = assertThrows(ApiException.class, () -> client.getEnvelope(ID));
+
+      Duration took = Duration.ofNanos(System.nanoTime() - start);
+      assertInstanceOf(HttpTimeoutException.class, thrown.getCause());
+      assertTrue(took.compareTo(Duration.ofSeconds(10)) < 0, took.toString());
+    } finally {
+      server.stop(0);
+    }
+  }
+
+  @Test
+  void anInterruptedCallStopsAsAnInterruptAndNotAsATimeout() {
+    XipSign client =
+        XipSign.builder(KEY)
+            .timeout(Duration.ofSeconds(30))
+            .httpClient(StandIn.neverFinishing())
+            .build();
+    Thread.currentThread().interrupt();
+    try {
+      ApiException thrown = assertThrows(ApiException.class, () -> client.getEnvelope(ID));
+
+      assertInstanceOf(InterruptedException.class, thrown.getCause());
+      assertTrue(Thread.currentThread().isInterrupted());
+    } finally {
+      Thread.interrupted();
+    }
+  }
+
   @Test
   void printingTheClientShowsNoKey() {
     assertFalse(new XipSign(KEY).toString().contains(KEY));
@@ -222,6 +380,20 @@ class XipSignTest {
   }
 
   @Test
+  void aRefusalKeepsTheHeadersItCameWithRetryAfterAmongThem() {
+    for (int status : new int[] {429, 503}) {
+      StandIn standIn = StandIn.answering(status, REFUSAL).with("Retry-After", "30");
+
+      ApiException thrown =
+          assertThrows(ApiException.class, () -> clientOf(standIn).getEnvelope(ID));
+
+      assertEquals(status, thrown.getCode());
+      assertEquals(Optional.of("30"), thrown.getResponseHeaders().firstValue("Retry-After"));
+      assertTrue(XipSign.refusal(thrown).isPresent());
+    }
+  }
+
+  @Test
   void anAnswerThatIsNoRefusalLeavesNothingButItsStatus() {
     String unreadable = unreadable();
     for (int status : new int[] {301, 307, 400, 401, 404, 429, 500, 502, 503}) {
@@ -235,7 +407,11 @@ class XipSignTest {
             "{\"message\":\"signature=example\"}",
             "{\"error\":{\"code\":\"signature=example\"}}",
             REFUSAL.replace("\"message\":\"stand-in\"", "\"message\":1"),
-            REFUSAL + " signature=example"
+            "{\"error\":{\"code\":1,\"message\":true,\"request_id\":5}}",
+            REFUSAL + " signature=example",
+            REFUSAL + "," + REFUSAL,
+            REFUSAL + REFUSAL,
+            "[" + REFUSAL + "]"
           }) {
         StandIn standIn =
             StandIn.answering(status, body)

@@ -36,6 +36,9 @@ public final class StandIn implements HttpClient.Builder {
   /** The redirect policy the client was last set to. */
   public HttpClient.Redirect redirect;
 
+  /** The proxy selector the client was last given, or null where it was given none. */
+  public ProxySelector proxy;
+
   private final int status;
   private final String[] bodies;
   private final Map<String, List<String>> answered = new HashMap<>();
@@ -135,6 +138,7 @@ public final class StandIn implements HttpClient.Builder {
 
   @Override
   public HttpClient.Builder proxy(ProxySelector proxySelector) {
+    proxy = proxySelector;
     return this;
   }
 
@@ -193,7 +197,7 @@ public final class StandIn implements HttpClient.Builder {
 
     @Override
     public Optional<ProxySelector> proxy() {
-      return Optional.empty();
+      return Optional.ofNullable(proxy);
     }
 
     @Override

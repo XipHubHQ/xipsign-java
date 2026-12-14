@@ -16,8 +16,8 @@ import java.util.concurrent.TimeoutException;
 
 /**
  * Sends a call and holds the whole of it, the answer's body too, to the call's time. Java's own
- * request timeout ends once the answer's headers are in, so an answer that stalls after them would
- * be waited for without end.
+ * request timeout ends once the answer's headers are in, on Java 11 and 21, so an answer that
+ * stalls or keeps coming after them would be waited for without end.
  */
 final class WholeCall {
 
