@@ -7,6 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.StreamReadConstraints;
+import com.fasterxml.jackson.core.StreamWriteConstraints;
+import com.fasterxml.jackson.core.exc.StreamConstraintsException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiphub.xipsign.sdk.model.CreateDraft;
@@ -32,8 +35,9 @@ import org.junit.jupiter.api.Test;
  * gained a member or a value is still read, a size past 32 bits is read whole, an expiry and a
  * field's value are sent as they are given, an address an answer holds is read but not printed, an
  * answer that can't be read is quoted by no error, a member of another JSON type than the
- * document's or a date-time not in RFC 3339's form makes an answer one that can't be read, and a
- * date-time in each of RFC 3339's forms is read as the instant it names.
+ * document's or a date-time not in RFC 3339's form makes an answer one that can't be read, a
+ * date-time in each of RFC 3339's forms is read as the instant it names, and a limit a host sets for
+ * every JSON factory in its JVM reaches no call.
  */
 class AnswersTest {
 
@@ -220,6 +224,36 @@ class AnswersTest {
     assertEquals("12 Alder Court", fields.path(1).path("value").textValue());
     assertTrue(fields.path(2).path("value").isBoolean());
     assertTrue(fields.path(2).path("value").booleanValue());
+  }
+
+  // A host can set, for its whole JVM, the limits each JSON factory made after it takes. The SDK's
+  // mapper is made with Jackson's own limits, so a limit of the host's that would refuse what the API
+  // answers, or what a call sends, reaches no call.
+  @Test
+  void aLimitAHostSetsForEveryJsonFactoryInItsJvmReachesNoCall() throws Exception {
+    StandIn reading = StandIn.answering(200, WAITING);
+    StandIn sending = StandIn.answering(201, CREATED);
+    Envelope read;
+    StreamReadConstraints.overrideDefaultStreamReadConstraints(
+        StreamReadConstraints.builder().maxStringLength(1).build());
+    StreamWriteConstraints.overrideDefaultStreamWriteConstraints(
+        StreamWriteConstraints.builder().maxNestingDepth(1).build());
+    try {
+      assertThrows(StreamConstraintsException.class, () -> new ObjectMapper().readTree(WAITING));
+      assertThrows(
+          StreamConstraintsException.class,
+          () -> new ObjectMapper().writeValueAsString(List.of(List.of(1))));
+
+      read = clientOf(reading).getEnvelope(ID);
+      clientOf(sending)
+          .createEnvelope("create-1", new CreateEnvelope().addFieldsItem(field("signature")));
+    } finally {
+      StreamReadConstraints.overrideDefaultStreamReadConstraints(null);
+      StreamWriteConstraints.overrideDefaultStreamWriteConstraints(null);
+    }
+
+    assertEquals(ID, read.getId());
+    assertEquals("signature", sent(sending, 0).path("fields").path(0).path("kind").textValue());
   }
 
   @Test
