@@ -3,10 +3,11 @@
 # it is generated from, openapi-generator 7.17.0 generates the client from that with
 # openapi-generator.yaml, and this script holds each call to its time whole, reads each answer as
 # UTF-8, keeps the reader's own error out of what a call throws, refuses an id that would name
-# another path, writes the comments' characters back, cuts the generator's own words, as
+# another path, reads each member only as its JSON type, with no setting a host makes for every
+# mapper in its JVM, writes the comments' characters back, cuts the generator's own words, as
 # scripts/comments.awk says, and writes ApiVersion.java from the document's info.version and server.
-# Nothing it writes is edited by hand. The SDK's own classes, XipSign.java, the webhook's check and
-# api/WholeCall.java, are left as they are. The generator is
+# Nothing it writes is edited by hand. The SDK's own classes, XipSign.java, the webhook's check,
+# JsonTypes.java and api/WholeCall.java, are left as they are. The generator is
 # openapi-generator-cli on the PATH or, where OPENAPI_GENERATOR_JAR names one, that jar run by java.
 # Nothing is fetched.
 set -eu
@@ -241,6 +242,21 @@ if ! awk '
   exit 1
 fi
 cat "$work/ApiClient.java" > "$sources/ApiClient.java"
+
+# The JSON reader takes a number or a boolean for a string, a string for a number or a boolean, a
+# fraction for an integer and a number for a date-time, and a mapper made new takes the limits a host
+# set for every mapper in its JVM: the SDK's mapper reads each member only as the JSON type the
+# document gives it, and a date-time only in RFC 3339's form, by JsonTypes, in place of the
+# generator's own date-time reader, and is made with JsonTypes' factory, whose limits are Jackson's
+# own. Whatever else an answer holds, it can't be read.
+replace "$sources/ApiClient.java" \
+'    ObjectMapper mapper = new ObjectMapper();' \
+'    ObjectMapper mapper = new ObjectMapper(JsonTypes.factory());' \
+  "make the SDK's mapper with Jackson's own limits"
+replace "$sources/ApiClient.java" \
+'    mapper.registerModule(new RFC3339JavaTimeModule());' \
+'    JsonTypes.hold(mapper);' \
+  "read each member only as its JSON type"
 
 # The generator writes a comment's characters as HTML entities, and a type's angle brackets bare
 # would break the Javadoc: each comment's entities are written back, a generic type inside {@code}.

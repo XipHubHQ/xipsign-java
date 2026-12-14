@@ -39,10 +39,6 @@ BEGIN {
   cut["* @return HTTP status code"] = 1
   cut["* @return Headers as an HttpHeaders object"] = 1
   cut["* @return Response body in the form of string"] = 1
-  cut["* @param dateFormat Date format"] = 1
-  cut["* Get the object mapper"] = 1
-  cut["* @return object mapper"] = 1
-  cut["* @param json JSON instance to be used"] = 1
   cut["* Is nullable"] = 1
   cut["* @param response Response"] = 1
   cut["* @throws ApiException If fail to read file content from response and write to disk"] = 1

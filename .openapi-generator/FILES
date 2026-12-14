@@ -2,11 +2,7 @@ src/main/java/com/xiphub/xipsign/sdk/ApiClient.java
 src/main/java/com/xiphub/xipsign/sdk/ApiException.java
 src/main/java/com/xiphub/xipsign/sdk/ApiResponse.java
 src/main/java/com/xiphub/xipsign/sdk/Configuration.java
-src/main/java/com/xiphub/xipsign/sdk/JSON.java
 src/main/java/com/xiphub/xipsign/sdk/Pair.java
-src/main/java/com/xiphub/xipsign/sdk/RFC3339DateFormat.java
-src/main/java/com/xiphub/xipsign/sdk/RFC3339InstantDeserializer.java
-src/main/java/com/xiphub/xipsign/sdk/RFC3339JavaTimeModule.java
 src/main/java/com/xiphub/xipsign/sdk/ServerConfiguration.java
 src/main/java/com/xiphub/xipsign/sdk/ServerVariable.java
 src/main/java/com/xiphub/xipsign/sdk/api/XipSignApi.java

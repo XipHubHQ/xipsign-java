@@ -19,3 +19,10 @@ src/main/AndroidManifest.xml
 api/openapi.yaml
 docs/**
 src/test/**
+# Nor are the generator's other JSON classes, which nothing of the SDK reads once ApiClient's mapper
+# reads a date-time by JsonTypes: JSON, which holds a mapper any code in the JVM can put another in
+# place of, and the RFC 3339 classes it and ApiClient would read and write a date-time by.
+src/main/java/com/xiphub/xipsign/sdk/JSON.java
+src/main/java/com/xiphub/xipsign/sdk/RFC3339DateFormat.java
+src/main/java/com/xiphub/xipsign/sdk/RFC3339InstantDeserializer.java
+src/main/java/com/xiphub/xipsign/sdk/RFC3339JavaTimeModule.java

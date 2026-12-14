@@ -32,7 +32,9 @@ import org.junit.jupiter.api.Test;
  * The webhook check: each case of testdata/webhooks.json, which XipSign's other SDKs read as they
  * are, is taken or refused for its reason, with the request's header names as written and with
  * capitals; a refusal says one thing and quotes nothing of the request; verifyWebhook reads now and
- * the tolerance it is given; and what is given as nothing is refused for its reason.
+ * the tolerance it is given; what is given as nothing is refused for its reason; and a signed event
+ * with a member of another JSON type than the document's, or two events, is refused as a body that
+ * can't be read.
  */
 class WebhooksTest {
 
@@ -257,5 +259,30 @@ class WebhooksTest {
                 WebhookVerificationException.class,
                 () -> XipSign.verifyWebhook(null, ofNoBody, secret()))
             .getReason());
+  }
+
+  @Test
+  void aSignedEventOfAnotherTypeOrTwoEventsIsRefusedAsABodyThatCantBeRead() throws Exception {
+    String taken = new String(takenBody(), StandardCharsets.UTF_8);
+    for (String body :
+        new String[] {
+          taken.replace("\"size_bytes\":214310", "\"size_bytes\":\"214310\""),
+          taken.replace("\"type\":\"envelope.completed\"", "\"type\":1"),
+          taken.replace(
+              "\"created_at\":\"2026-12-10T21:12:16.000Z\"", "\"created_at\":1765400000"),
+          taken + "," + taken
+        }) {
+      byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+      Map<String, List<String>> headers = signedAt(Instant.now(), key(), bytes);
+
+      WebhookVerificationException refused =
+          assertThrows(
+              WebhookVerificationException.class,
+              () -> XipSign.verifyWebhook(bytes, headers, secret()),
+              body);
+
+      assertFalse(body.equals(taken), body);
+      assertEquals(Reason.BODY_INVALID, refused.getReason(), body);
+    }
   }
 }

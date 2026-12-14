@@ -19,16 +19,21 @@ import com.xiphub.xipsign.sdk.model.EnvelopePage;
 import com.xiphub.xipsign.sdk.model.EnvelopeRecipientsInner;
 import com.xiphub.xipsign.sdk.model.SealedCopyDownload;
 import com.xiphub.xipsign.sdk.model.SigningSession;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
  * What is sent and what is read: a member the API sends as null is read as null, an answer that has
  * gained a member or a value is still read, a size past 32 bits is read whole, an expiry and a
- * field's value are sent as they are given, an address an answer holds is read but not printed, and
- * an answer that can't be read is quoted by no error.
+ * field's value are sent as they are given, an address an answer holds is read but not printed, an
+ * answer that can't be read is quoted by no error, a member of another JSON type than the
+ * document's or a date-time not in RFC 3339's form makes an answer one that can't be read, and a
+ * date-time in each of RFC 3339's forms is read as the instant it names.
  */
 class AnswersTest {
 
@@ -54,8 +59,25 @@ class AnswersTest {
       "{\"id\":\"" + ID + "\",\"status\":\"sent\",\"routing\":\"in_order\","
           + "\"expires_at\":\"" + AT + "\",\"documents\":[],\"recipients\":[]}";
 
+  // A page of one envelope, with no page after it or before it.
+  private static final String PAGE =
+      "{\"data\":[{\"id\":\"" + ID + "\",\"title\":\"Closing agreement, 12 Alder Court\","
+          + "\"status\":\"sent\",\"recipients\":[\"Jordan Reyes\"],"
+          + "\"waiting_on\":[\"Jordan Reyes\"],\"declined_by\":null,"
+          + "\"updated_at\":\"" + AT + "\",\"state\":\"waiting\"}],"
+          + "\"has_more\":false,\"next_cursor\":null,\"previous_cursor\":null}";
+
   private static XipSign clientOf(StandIn standIn) {
     return XipSign.builder("xipsign_key_test_" + "a".repeat(32)).httpClient(standIn).build();
+  }
+
+  // What a call throws where its answer can't be read, so that each such answer is held to it
+  // without repeating its words.
+  private static String unreadable() {
+    return assertThrows(
+            ApiException.class,
+            () -> clientOf(StandIn.answering(200, "<html></html>")).getEnvelope(ID))
+        .getMessage();
   }
 
   private static JsonNode sent(StandIn standIn, int index) throws JsonProcessingException {
@@ -89,15 +111,8 @@ class AnswersTest {
 
   @Test
   void aPageWithNoCursorsIsRead() throws ApiException {
-    String page =
-        "{\"data\":[{\"id\":\"" + ID + "\",\"title\":\"Closing agreement, 12 Alder Court\","
-            + "\"status\":\"sent\",\"recipients\":[\"Jordan Reyes\"],"
-            + "\"waiting_on\":[\"Jordan Reyes\"],\"declined_by\":null,"
-            + "\"updated_at\":\"" + AT + "\",\"state\":\"waiting\"}],"
-            + "\"has_more\":false,\"next_cursor\":null,\"previous_cursor\":null}";
-
     EnvelopePage read =
-        clientOf(StandIn.answering(200, page)).listEnvelopes(null, null, null, null);
+        clientOf(StandIn.answering(200, PAGE)).listEnvelopes(null, null, null, null);
 
     assertEquals(ID, read.getData().get(0).getId());
     assertNull(read.getData().get(0).getDeclinedBy());
@@ -242,10 +257,18 @@ class AnswersTest {
   @Test
   void anAnswerThatCannotBeReadIsQuotedByNoErrorAndSaysOneThing() {
     String trailed = "{\"id\":\"" + ID + "\"} signature=example";
+    String two = "{\"id\":\"" + ID + "\"},{\"id\":\"signature=example\"}";
+    String twice = "{\"id\":\"" + ID + "\"}{\"id\":\"signature=example\"}";
     String said = null;
     for (String body :
         new String[] {
-          "<html>signature=example</html>", trailed, "", "null", "[\"signature=example\"]"
+          "<html>signature=example</html>",
+          trailed,
+          two,
+          twice,
+          "",
+          "null",
+          "[\"signature=example\"]"
         }) {
       ApiException thrown =
           assertThrows(
@@ -260,6 +283,90 @@ class AnswersTest {
         said = thrown.getMessage();
       }
       assertEquals(said, thrown.getMessage(), body);
+    }
+  }
+
+  // Jackson, as it comes, reads a number or a boolean as a string, a string, a blank or a fraction
+  // as an integer, a string or a number as a boolean, and a number, a string of digits or a loose
+  // form as a date-time. The SDK reads each member only as the JSON type the document gives it, and
+  // a date-time only in RFC 3339's form.
+  @Test
+  void aMemberOfAnotherTypeThanTheDocumentsMakesTheAnswerOneThatCantBeRead() {
+    String unreadable = unreadable();
+    String size = "\"size_bytes\":214310";
+    String title = "\"title\":\"Closing agreement, 12 Alder Court\"";
+    String created = "\"created_at\":\"" + AT + "\"";
+    String more = "\"has_more\":false";
+    List<String> envelopes =
+        List.of(
+            WAITING.replace(size, "\"size_bytes\":\"214310\""),
+            WAITING.replace(size, "\"size_bytes\":214310.5"),
+            WAITING.replace(size, "\"size_bytes\":214310.0"),
+            WAITING.replace(size, "\"size_bytes\":\"\""),
+            WAITING.replace(size, "\"size_bytes\":\" \""),
+            WAITING.replace(size, "\"size_bytes\":\"null\""),
+            WAITING.replace(size, "\"size_bytes\":true"),
+            WAITING.replace("\"order\":1", "\"order\":\"1\""),
+            WAITING.replace(title, "\"title\":1"),
+            WAITING.replace(title, "\"title\":1.5"),
+            WAITING.replace(title, "\"title\":true"),
+            WAITING.replace("\"name\":\"Jordan Reyes\"", "\"name\":false"),
+            WAITING.replace(created, "\"created_at\":1765400000"),
+            WAITING.replace(created, "\"created_at\":\"1765400000\""),
+            WAITING.replace(created, "\"created_at\":\"1765400000.5\""),
+            WAITING.replace(created, "\"created_at\":\"2026-12-10T21:12Z\""),
+            WAITING.replace(created, "\"created_at\":\" 2026-12-10T21:12:16Z\""),
+            WAITING.replace(created, "\"created_at\":\"2026-12-10 21:12:16Z\""),
+            WAITING.replace(created, "\"created_at\":\"2026-12-10T21:12:16+0200\""),
+            WAITING.replace(created, "\"created_at\":\"2026-12-10T21:12:16\""),
+            WAITING.replace(created, "\"created_at\":\"2026-02-30T21:12:16Z\""),
+            WAITING.replace(created, "\"created_at\":\"2026-12-10T21:12:16+19:00\""));
+    List<String> pages =
+        List.of(
+            PAGE.replace(more, "\"has_more\":\"false\""),
+            PAGE.replace(more, "\"has_more\":0"),
+            PAGE.replace(more, "\"has_more\":\"\""),
+            PAGE.replace("\"recipients\":[\"Jordan Reyes\"]", "\"recipients\":[1]"));
+
+    for (String body : envelopes) {
+      ApiException thrown =
+          assertThrows(
+              ApiException.class,
+              () -> clientOf(StandIn.answering(200, body)).getEnvelope(ID),
+              body);
+
+      assertEquals(unreadable, thrown.getMessage(), body);
+      assertNull(thrown.getCause(), body);
+    }
+    for (String body : pages) {
+      ApiException thrown =
+          assertThrows(
+              ApiException.class,
+              () -> clientOf(StandIn.answering(200, body)).listEnvelopes(null, null, null, null),
+              body);
+
+      assertEquals(unreadable, thrown.getMessage(), body);
+      assertNull(thrown.getCause(), body);
+    }
+  }
+
+  @Test
+  void aDateTimeInEachOfRfc3339sFormsIsReadAsTheInstantItNames() throws ApiException {
+    Map<String, Instant> forms = new LinkedHashMap<>();
+    forms.put("2026-12-10T21:12:16Z", Instant.parse("2026-12-10T21:12:16Z"));
+    forms.put("2026-12-10t21:12:16z", Instant.parse("2026-12-10T21:12:16Z"));
+    forms.put("2026-12-10T23:12:16.5+02:00", Instant.parse("2026-12-10T21:12:16.500Z"));
+    forms.put(
+        "2026-12-10T16:12:16.123456789-05:00", Instant.parse("2026-12-10T21:12:16.123456789Z"));
+
+    for (Map.Entry<String, Instant> form : forms.entrySet()) {
+      String body =
+          WAITING.replace(
+              "\"created_at\":\"" + AT + "\"", "\"created_at\":\"" + form.getKey() + "\"");
+
+      Envelope envelope = clientOf(StandIn.answering(200, body)).getEnvelope(ID);
+
+      assertEquals(form.getValue(), envelope.getCreatedAt().toInstant(), form.getKey());
     }
   }
 }
