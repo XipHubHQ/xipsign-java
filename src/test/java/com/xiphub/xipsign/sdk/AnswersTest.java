@@ -12,6 +12,8 @@ import com.fasterxml.jackson.core.StreamWriteConstraints;
 import com.fasterxml.jackson.core.exc.StreamConstraintsException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.xiphub.xipsign.sdk.model.CreateDraft;
 import com.xiphub.xipsign.sdk.model.CreateEnvelope;
 import com.xiphub.xipsign.sdk.model.CreateEnvelopeFieldsInner;
@@ -25,19 +27,21 @@ import com.xiphub.xipsign.sdk.model.SigningSession;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * What is sent and what is read: a member the API sends as null is read as null, an answer that has
- * gained a member or a value is still read, a size past 32 bits is read whole, an expiry and a
- * field's value are sent as they are given, an address an answer holds is read but not printed, an
- * answer that can't be read is quoted by no error, a member of another JSON type than the
- * document's or a date-time not in RFC 3339's form makes an answer one that can't be read, a
- * date-time in each of RFC 3339's forms is read as the instant it names, and a limit a host sets for
- * every JSON factory in its JVM reaches no call.
+ * What is sent and what is read: a member the API sends as null, where the document takes null, is
+ * read as null, an answer that has gained a member or a value is still read, a size past 32 bits is
+ * read whole, an expiry and a field's value are sent as they are given, an address an answer holds
+ * is read but not printed, an answer that can't be read is quoted by no error, a member of another
+ * JSON type than the document's, a date-time not in RFC 3339's form, a member left out, a null
+ * where the document takes none, an empty object or another call's answer makes an answer one that
+ * can't be read, a date-time in each of RFC 3339's forms is read as the instant it names, and a
+ * limit a host sets for every JSON factory in its JVM reaches no call.
  */
 class AnswersTest {
 
@@ -62,6 +66,9 @@ class AnswersTest {
   private static final String CREATED =
       "{\"id\":\"" + ID + "\",\"status\":\"sent\",\"routing\":\"in_order\","
           + "\"expires_at\":\"" + AT + "\",\"documents\":[],\"recipients\":[]}";
+
+  private static final String VOIDED =
+      "{\"id\":\"" + ID + "\",\"status\":\"voided\",\"voided_at\":\"" + AT + "\"}";
 
   // A page of one envelope, with no page after it or before it.
   private static final String PAGE =
@@ -98,6 +105,53 @@ class AnswersTest {
         .y(640L)
         .width(216L)
         .height(48L);
+  }
+
+  // A call a client makes, whose answer is read.
+  private interface Call {
+    Object make(XipSign client) throws ApiException;
+  }
+
+  // Holds call, answered with each body and status, to what a call throws where its answer can't be
+  // read: the one thing it says, and no cause.
+  private static void cantBeRead(int status, Call call, List<String> bodies) {
+    String unreadable = unreadable();
+    for (String body : bodies) {
+      ApiException thrown =
+          assertThrows(
+              ApiException.class,
+              () -> call.make(clientOf(StandIn.answering(status, body))),
+              body);
+
+      assertEquals(unreadable, thrown.getMessage(), body);
+      assertNull(thrown.getCause(), body);
+    }
+  }
+
+  // body broken one way at a time: each member of each object at objects, JSON Pointers into body,
+  // left out, and null in place of each of them that isn't null; and a null item put first in each
+  // list at lists.
+  private static List<String> broken(String body, List<String> objects, List<String> lists)
+      throws JsonProcessingException {
+    List<String> each = new ArrayList<>();
+    for (String at : objects) {
+      for (Map.Entry<String, JsonNode> member : JSON.readTree(body).at(at).properties()) {
+        JsonNode leftOut = JSON.readTree(body);
+        ((ObjectNode) leftOut.at(at)).remove(member.getKey());
+        each.add(JSON.writeValueAsString(leftOut));
+        if (!member.getValue().isNull()) {
+          JsonNode nulled = JSON.readTree(body);
+          ((ObjectNode) nulled.at(at)).putNull(member.getKey());
+          each.add(JSON.writeValueAsString(nulled));
+        }
+      }
+    }
+    for (String at : lists) {
+      JsonNode nulled = JSON.readTree(body);
+      ((ArrayNode) nulled.at(at)).insertNull(0);
+      each.add(JSON.writeValueAsString(nulled));
+    }
+    return each;
   }
 
   @Test
@@ -290,9 +344,9 @@ class AnswersTest {
 
   @Test
   void anAnswerThatCannotBeReadIsQuotedByNoErrorAndSaysOneThing() {
-    String trailed = "{\"id\":\"" + ID + "\"} signature=example";
-    String two = "{\"id\":\"" + ID + "\"},{\"id\":\"signature=example\"}";
-    String twice = "{\"id\":\"" + ID + "\"}{\"id\":\"signature=example\"}";
+    String trailed = WAITING + " signature=example";
+    String two = WAITING + ",{\"id\":\"signature=example\"}";
+    String twice = WAITING + "{\"id\":\"signature=example\"}";
     String said = null;
     for (String body :
         new String[] {
@@ -382,6 +436,55 @@ class AnswersTest {
       assertEquals(unreadable, thrown.getMessage(), body);
       assertNull(thrown.getCause(), body);
     }
+  }
+
+  // Jackson, as it comes, reads a member left out as null, and takes null for any member and any
+  // item of a list. WAITING, CREATED, VOIDED and PAGE hold each member of their objects' schemas,
+  // each one the document requires, and null in each member whose schema takes null and in no
+  // other, and the document takes no null item in any list they hold. So each member left out, null
+  // in each other member and a null item in each list makes the answer one that can't be read.
+  @Test
+  void aMemberLeftOutOrANullWhereTheDocumentTakesNoneMakesTheAnswerOneThatCantBeRead()
+      throws JsonProcessingException {
+    cantBeRead(
+        200,
+        client -> client.getEnvelope(ID),
+        broken(
+            WAITING,
+            List.of("", "/documents/0", "/recipients/0"),
+            List.of("/documents", "/recipients")));
+    cantBeRead(
+        201,
+        client -> client.createEnvelope("create-1", new CreateEnvelope()),
+        broken(CREATED, List.of(""), List.of("/documents", "/recipients")));
+    cantBeRead(
+        200, client -> client.voidEnvelope(ID, "void-1"), broken(VOIDED, List.of(""), List.of()));
+    cantBeRead(
+        200,
+        client -> client.listEnvelopes(null, null, null, null),
+        broken(
+            PAGE,
+            List.of("", "/data/0"),
+            List.of("/data", "/data/0/recipients", "/data/0/waiting_on")));
+  }
+
+  // An empty object, or the answer of another call, leaves out a member the call's own answer
+  // requires, so the call can't read it.
+  @Test
+  void anEmptyObjectOrAnotherCallsAnswerCantBeRead() throws ApiException {
+    cantBeRead(
+        201,
+        client -> client.createEnvelope("create-1", new CreateEnvelope()),
+        List.of("{}", PAGE, VOIDED));
+    cantBeRead(
+        200, client -> client.voidEnvelope(ID, "void-1"), List.of("{}", WAITING, CREATED, PAGE));
+    cantBeRead(
+        200,
+        client -> client.listEnvelopes(null, null, null, null),
+        List.of("{}", WAITING, CREATED, VOIDED));
+    cantBeRead(200, client -> client.getEnvelope(ID), List.of("{}", CREATED, VOIDED, PAGE));
+
+    assertEquals(ID, clientOf(StandIn.answering(200, VOIDED)).voidEnvelope(ID, "void-1").getId());
   }
 
   @Test

@@ -9,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.xiphub.xipsign.sdk.WebhookVerificationException.Reason;
 import com.xiphub.xipsign.sdk.model.WebhookEvent;
 import java.io.IOException;
@@ -33,8 +35,9 @@ import org.junit.jupiter.api.Test;
  * are, is taken or refused for its reason, with the request's header names as written and with
  * capitals; a refusal says one thing and quotes nothing of the request; verifyWebhook reads now and
  * the tolerance it is given; what is given as nothing is refused for its reason; and a signed event
- * with a member of another JSON type than the document's, or two events, is refused as a body that
- * can't be read.
+ * with a member of another JSON type than the document's, a member left out, a null where the
+ * document takes none, or two events, is refused as a body that can't be read, while one with null
+ * where the document takes null is taken.
  */
 class WebhooksTest {
 
@@ -283,6 +286,63 @@ class WebhooksTest {
 
       assertFalse(body.equals(taken), body);
       assertEquals(Reason.BODY_INVALID, refused.getReason(), body);
+    }
+  }
+
+  // Jackson, as it comes, reads a member left out as null, and takes null for any member and any
+  // item of a list. The event the check takes holds each member of its schema and of its
+  // envelope's, each one the document requires; the document takes null in the envelope's
+  // seal_failure and sealed_copy and a recipient's signed_at, declined_at and decline_reason, and
+  // in no other member and no item of a list. So a signed event with a member left out, null in
+  // any other member or a null item is refused as a body that can't be read, and one with null in
+  // those five is taken.
+  @Test
+  void aSignedEventMissingAMemberOrHoldingANullWhereTheDocumentTakesNoneIsRefused()
+      throws Exception {
+    String taken = new String(takenBody(), StandardCharsets.UTF_8);
+    Set<String> nullable =
+        Set.of("seal_failure", "sealed_copy", "signed_at", "declined_at", "decline_reason");
+    List<String> refusedBodies = new ArrayList<>();
+    List<String> takenBodies = new ArrayList<>();
+    String[] objects = {
+      "", "/data", "/data/sealed_copy", "/data/documents/0", "/data/recipients/0"
+    };
+    for (String at : objects) {
+      for (Map.Entry<String, JsonNode> member : JSON.readTree(taken).at(at).properties()) {
+        JsonNode leftOut = JSON.readTree(taken);
+        ((ObjectNode) leftOut.at(at)).remove(member.getKey());
+        refusedBodies.add(JSON.writeValueAsString(leftOut));
+        JsonNode nulled = JSON.readTree(taken);
+        ((ObjectNode) nulled.at(at)).putNull(member.getKey());
+        (nullable.contains(member.getKey()) ? takenBodies : refusedBodies)
+            .add(JSON.writeValueAsString(nulled));
+      }
+    }
+    for (String at : new String[] {"/data/documents", "/data/recipients"}) {
+      JsonNode nulled = JSON.readTree(taken);
+      ((ArrayNode) nulled.at(at)).insertNull(0);
+      refusedBodies.add(JSON.writeValueAsString(nulled));
+    }
+
+    assertEquals(nullable.size(), takenBodies.size());
+    for (String body : refusedBodies) {
+      byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+      Map<String, List<String>> headers = signedAt(Instant.now(), key(), bytes);
+
+      WebhookVerificationException refused =
+          assertThrows(
+              WebhookVerificationException.class,
+              () -> XipSign.verifyWebhook(bytes, headers, secret()),
+              body);
+
+      assertEquals(Reason.BODY_INVALID, refused.getReason(), body);
+    }
+    for (String body : takenBodies) {
+      byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+      Map<String, List<String>> headers = signedAt(Instant.now(), key(), bytes);
+
+      assertNotNull(
+          assertDoesNotThrow(() -> XipSign.verifyWebhook(bytes, headers, secret()), body), body);
     }
   }
 }

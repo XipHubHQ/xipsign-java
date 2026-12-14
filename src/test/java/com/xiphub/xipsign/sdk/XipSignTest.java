@@ -43,15 +43,23 @@ import org.junit.jupiter.api.Test;
  * client's own; names itself and the version it is made from; prints no key; follows no redirect;
  * stops a call at its time, one whose answer keeps coming among them, closing its connection, and
  * an interrupted one as an interrupt; reads a refusal in the API's words, with its headers, and
- * keeps nothing of any other answer, two objects or a look-alike among them; and refuses an id that
- * would name another path before anything is sent.
+ * keeps nothing of any other answer, two objects, a look-alike or one that leaves out a member or
+ * holds a null where the document takes none among them, nor reads one as a refusal itself; and
+ * refuses an id that would name another path before anything is sent.
  */
 class XipSignTest {
 
   private static final String KEY = "xipsign_key_test_" + "a".repeat(32);
   private static final String ID = "01JF8Q4ZK3M7T2V9W5X1YH0RAB";
+  private static final String AT = "2026-12-10T21:12:16.000Z";
+
+  // An envelope as the API answers one, with each member its schema requires: no seal tried or
+  // made, and no document or recipient.
   private static final String ENVELOPE =
-      "{\"id\":\"" + ID + "\",\"title\":\"Closing agreement, 12 Alder Court\"}";
+      "{\"id\":\"" + ID + "\",\"title\":\"Closing agreement, 12 Alder Court\","
+          + "\"status\":\"sent\",\"seal_failure\":null,\"sealed_copy\":null,"
+          + "\"routing\":\"in_order\",\"created_at\":\"" + AT + "\",\"expires_at\":\"" + AT + "\","
+          + "\"documents\":[],\"recipients\":[]}";
   private static final String REFUSAL =
       "{\"error\":{\"code\":\"unauthorized\",\"message\":\"stand-in\","
           + "\"request_id\":\"" + ID + "\"}}";
@@ -404,25 +412,34 @@ class XipSignTest {
   @Test
   void anAnswerThatIsNoRefusalLeavesNothingButItsStatus() {
     String unreadable = unreadable();
+    String[] bodies = {
+      "",
+      "null",
+      "[]",
+      "{}",
+      "<html>signature=example</html>",
+      "{\"message\":\"signature=example\"}",
+      "{\"error\":{\"code\":\"signature=example\"}}",
+      "{\"error\":null}",
+      REFUSAL.replace(",\"request_id\":\"" + ID + "\"", ""),
+      REFUSAL.replace("\"message\":\"stand-in\"", "\"message\":null"),
+      REFUSAL.replace("\"message\":\"stand-in\"", "\"message\":1"),
+      "{\"error\":{\"code\":1,\"message\":true,\"request_id\":5}}",
+      REFUSAL.replace("}}", ",\"valid_versions\":null}}"),
+      REFUSAL.replace("}}", ",\"valid_versions\":[null]}}"),
+      REFUSAL.replace("}}", ",\"valid_versions\":[1]}}"),
+      REFUSAL.replace("}}", ",\"valid_versions\":\"signature=example\"}}"),
+      REFUSAL + " signature=example",
+      REFUSAL + "," + REFUSAL,
+      REFUSAL + REFUSAL,
+      "[" + REFUSAL + "]"
+    };
+    for (String body : bodies) {
+      assertEquals(
+          Optional.empty(), XipSign.refusal(new ApiException(400, "refused", null, body)), body);
+    }
     for (int status : new int[] {301, 307, 400, 401, 404, 429, 500, 502, 503}) {
-      for (String body :
-          new String[] {
-            "",
-            "null",
-            "[]",
-            "{}",
-            "<html>signature=example</html>",
-            "{\"message\":\"signature=example\"}",
-            "{\"error\":{\"code\":\"signature=example\"}}",
-            REFUSAL.replace("\"message\":\"stand-in\"", "\"message\":1"),
-            "{\"error\":{\"code\":1,\"message\":true,\"request_id\":5}}",
-            REFUSAL.replace("}}", ",\"valid_versions\":[1]}}"),
-            REFUSAL.replace("}}", ",\"valid_versions\":\"signature=example\"}}"),
-            REFUSAL + " signature=example",
-            REFUSAL + "," + REFUSAL,
-            REFUSAL + REFUSAL,
-            "[" + REFUSAL + "]"
-          }) {
+      for (String body : bodies) {
         StandIn standIn =
             StandIn.answering(status, body)
                 .with("Location", "https://files.example.com/a?signature=example");

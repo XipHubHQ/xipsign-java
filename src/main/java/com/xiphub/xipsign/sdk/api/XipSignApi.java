@@ -111,19 +111,14 @@ public class XipSignApi {
   }
 
   // Whether an answer is a refusal of the API: read as the document gives one, each member of its
-  // type, as XipSign.refusal reads it, with its code, message and request id there.
+  // type and each it requires there, as XipSign.refusal reads it.
   private boolean refusal(String body) {
-    com.xiphub.xipsign.sdk.model.ApiError read;
     try {
-      read = memberVarObjectMapper.readValue(body, com.xiphub.xipsign.sdk.model.ApiError.class);
+      return memberVarObjectMapper.readValue(body, com.xiphub.xipsign.sdk.model.ApiError.class)
+          != null;
     } catch (IOException | RuntimeException unread) {
       return false;
     }
-    return read != null
-        && read.getError() != null
-        && read.getError().getCode() != null
-        && read.getError().getMessage() != null
-        && read.getError().getRequestId() != null;
   }
 
   /**

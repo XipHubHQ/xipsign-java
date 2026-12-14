@@ -68,8 +68,8 @@ public final class XipSign extends XipSignApi {
       return Optional.empty();
     }
     try {
-      ApiError read = ApiClient.createDefaultObjectMapper().readValue(body, ApiError.class);
-      return Optional.ofNullable(read).filter(refused -> refused.getError() != null);
+      return Optional.ofNullable(
+          ApiClient.createDefaultObjectMapper().readValue(body, ApiError.class));
     } catch (JsonProcessingException e) {
       return Optional.empty();
     }

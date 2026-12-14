@@ -7,25 +7,33 @@ import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.core.StreamReadConstraints;
 import com.fasterxml.jackson.core.StreamWriteConstraints;
+import com.fasterxml.jackson.databind.BeanDescription;
+import com.fasterxml.jackson.databind.DeserializationConfig;
 import com.fasterxml.jackson.databind.DeserializationContext;
+import com.fasterxml.jackson.databind.JsonDeserializer;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.cfg.CoercionAction;
 import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
+import com.fasterxml.jackson.databind.deser.BeanDeserializerModifier;
+import com.fasterxml.jackson.databind.deser.std.DelegatingDeserializer;
 import com.fasterxml.jackson.databind.deser.std.StdScalarDeserializer;
 import com.fasterxml.jackson.databind.exc.MismatchedInputException;
 import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.databind.type.LogicalType;
+import com.fasterxml.jackson.databind.util.TokenBuffer;
 import java.io.IOException;
 import java.time.DateTimeException;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 // How the SDK reads and writes JSON, the same in every JVM: each member is read only as the JSON
-// type the document gives it, a date-time only in RFC 3339's form, and nothing a host sets for every
-// mapper in its JVM reaches the SDK's own. ApiClient makes every mapper the SDK uses with both, as
-// scripts/generate.sh writes it.
+// type the document gives it, a date-time only in RFC 3339's form, each object only with what its
+// schema requires, and nothing a host sets for every mapper in its JVM reaches the SDK's own.
+// ApiClient makes every mapper the SDK uses with both, as scripts/generate.sh writes it.
 final class JsonTypes {
 
   // RFC 3339's date-time: a full date, T, a time to the second with any fraction, and Z or an
@@ -50,9 +58,12 @@ final class JsonTypes {
 
   // Holds mapper to the document's types. A string member takes no number or boolean; an integer
   // member no string, blank or not, and no fraction, 1.0 among them; a boolean member no string and
-  // no number; and a date-time member only a string in RFC 3339's form. Whatever else an answer
-  // holds there, it can't be read. A list or an object member takes no other value as Jackson
-  // reads it already. And the locale is the root one, where Jackson takes the JVM's default.
+  // no number; and a date-time member only a string in RFC 3339's form. An object leaves out no
+  // member its schema requires and holds null in no member whose schema takes none, nor among the
+  // items of a list whose items take none, as Members has each from the document: Jackson reads a
+  // member left out as null and takes null anywhere. Whatever else an answer holds there, it can't
+  // be read. A list or an object member takes no other value as Jackson reads it already. And the
+  // locale is the root one, where Jackson takes the JVM's default.
   static void hold(ObjectMapper mapper) {
     mapper
         .coercionConfigFor(LogicalType.Textual)
@@ -73,7 +84,9 @@ final class JsonTypes {
         .setAcceptBlankAsEmpty(false);
     mapper.setLocale(Locale.ROOT);
     mapper.registerModule(
-        new SimpleModule("XipSign").addDeserializer(OffsetDateTime.class, new DateTimeReader()));
+        new SimpleModule("XipSign")
+            .addDeserializer(OffsetDateTime.class, new DateTimeReader())
+            .setDeserializerModifier(new WholeObjects()));
   }
 
   // Reads a date-time from a string in RFC 3339's form alone: not from a number, nor from a string
@@ -103,6 +116,126 @@ final class JsonTypes {
       }
       throw MismatchedInputException.from(
           parser, OffsetDateTime.class, "A date-time is a string in RFC 3339's form.");
+    }
+  }
+
+  // Gives each class an object of the document is read into a reader that holds the object to what
+  // Members has for the class before the class's own reader reads it.
+  private static final class WholeObjects extends BeanDeserializerModifier {
+
+    private static final long serialVersionUID = 1L;
+
+    @Override
+    public JsonDeserializer<?> modifyDeserializer(
+        DeserializationConfig config, BeanDescription description, JsonDeserializer<?> reader) {
+      Members members = Members.of(description.getBeanClass());
+      return members == null ? reader : new WholeObject(reader, members);
+    }
+  }
+
+  // Reads an object into its class only where it holds each member its schema requires, null in no
+  // member whose schema takes none and null among the items of no list whose items take none: the
+  // object is copied, the copy is held to the members, and the class's own reader reads the copy,
+  // the parser's own limits kept.
+  private static final class WholeObject extends DelegatingDeserializer {
+
+    private static final long serialVersionUID = 1L;
+
+    private final Members members;
+
+    WholeObject(JsonDeserializer<?> reader, Members members) {
+      super(reader);
+      this.members = members;
+    }
+
+    @Override
+    protected JsonDeserializer<?> newDelegatingInstance(JsonDeserializer<?> reader) {
+      return new WholeObject(reader, members);
+    }
+
+    @Override
+    public Object deserialize(JsonParser parser, DeserializationContext context)
+        throws IOException {
+      JsonParser held = held(parser, context);
+      return _delegatee.deserialize(held == null ? parser : held, context);
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public Object deserialize(JsonParser parser, DeserializationContext context, Object into)
+        throws IOException {
+      JsonParser held = held(parser, context);
+      return ((JsonDeserializer<Object>) _delegatee)
+          .deserialize(held == null ? parser : held, context, into);
+    }
+
+    // A parser at the start of a copy of the object parser is at, once the copy is held to the
+    // members, parser left at the object's end; or null where parser is at no object, which the
+    // class's own reader then reads as Jackson does, refusing it. A reader is given an object at
+    // its start, or at its first member or its end where a reader before it read the object's
+    // start.
+    private JsonParser held(JsonParser parser, DeserializationContext context) throws IOException {
+      TokenBuffer copy = context.bufferForInputBuffering(parser);
+      if (parser.hasToken(JsonToken.START_OBJECT)) {
+        copy.copyCurrentStructure(parser);
+      } else if (parser.hasToken(JsonToken.FIELD_NAME) || parser.hasToken(JsonToken.END_OBJECT)) {
+        copy.writeStartObject();
+        for (JsonToken token = parser.currentToken();
+            token != JsonToken.END_OBJECT;
+            token = parser.nextToken()) {
+          if (token != JsonToken.FIELD_NAME) {
+            throw refused(parser);
+          }
+          copy.copyCurrentStructure(parser);
+        }
+        copy.writeEndObject();
+      } else {
+        return null;
+      }
+      check(copy.asParser(parser));
+      JsonParser held = copy.asParser(parser);
+      held.nextToken();
+      return held;
+    }
+
+    // Refuses the object copy is before where it leaves out a member its schema requires, or holds
+    // null in a member whose schema takes none or among the items of a list whose items take none.
+    private void check(JsonParser copy) throws IOException {
+      Set<String> named = new HashSet<>();
+      copy.nextToken();
+      for (JsonToken token = copy.nextToken();
+          token == JsonToken.FIELD_NAME;
+          token = copy.nextToken()) {
+        String name = copy.currentName();
+        JsonToken value = copy.nextToken();
+        named.add(name);
+        if (value == JsonToken.VALUE_NULL && members.nonNull.contains(name)) {
+          throw refused(copy);
+        }
+        if (value == JsonToken.START_ARRAY && members.nonNullItems.contains(name)) {
+          for (JsonToken item = copy.nextToken();
+              item != JsonToken.END_ARRAY && item != null;
+              item = copy.nextToken()) {
+            if (item == JsonToken.VALUE_NULL) {
+              throw refused(copy);
+            }
+            copy.skipChildren();
+          }
+        } else {
+          copy.skipChildren();
+        }
+      }
+      if (!named.containsAll(members.required)) {
+        throw refused(copy);
+      }
+    }
+
+    private MismatchedInputException refused(JsonParser parser) {
+      return MismatchedInputException.from(
+          parser,
+          handledType(),
+          "An object holds each member its schema requires, and null only where its schema allows"
+              + " null.");
     }
   }
 }

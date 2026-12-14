@@ -183,3 +183,35 @@ def named($document): . as $ref | $document | getpath($ref | ltrimstr("#/") | sp
        and (.maximum // 9007199254740991) > 2147483647 and (has("format") | not)
     then .format = "int64"
     else . end)
+
+# Jackson reads a member left out as null, and takes null wherever a member is, so a generated class
+# would take {} as an envelope. Each object schema carries, in a mark the generator writes over the
+# class it makes of the schema, the members the schema requires, those whose schema takes no null
+# and the lists whose items take none, by their names in JSON: scripts/generate.sh reads the marks
+# into Members.java, by which JsonTypes holds each object it reads, and cuts them. A member takes
+# null where its schema is anyOf a schema and null, has null among its types, or names no type, a
+# value that may be anything; a reference takes what its schema takes. A name of other characters
+# than the mark's, or a list of lists, whose inner items the check doesn't reach, is refused.
+| . as $document
+| def nullable:
+    if has("$ref") then ."$ref" | named($document) | nullable
+    elif has("anyOf") then any(.anyOf[]; nullable)
+    elif has("type") then .type == "null" or ((.type | type) == "array" and (.type | index("null")) != null)
+    else true end;
+  def list:
+    if has("$ref") then ."$ref" | named($document) | list
+    elif has("anyOf") then .anyOf[0] | list
+    elif .type? == "array" or ((.type? | type) == "array" and (.type | index("array")) != null) then .
+    else empty end;
+  if [.components.schemas | .. | objects | select(has("properties")) | .properties | keys[] | select(test("^[a-z][a-z0-9_]*$") | not)] != []
+    or [.components.schemas | .. | objects | list | .items | objects | list] != []
+  then error("openapi.json's schemas name a member with other characters than a to z, 0 to 9 and _, or hold a list of lists: see how the SDK should hold an object to its schema before generating it")
+  else . end
+| .components.schemas |= walk(
+    if type == "object" and (.properties? | type) == "object" then
+      .properties as $members
+      | . + {"x-class-extra-annotation": ("//xipsign-members|"
+          + ((.required // []) | join(","))
+          + "|" + ([$members | to_entries[] | select(.value | nullable | not) | .key] | join(","))
+          + "|" + ([$members | to_entries[] | select([.value | list | .items | objects | nullable | not] | any) | .key] | join(",")))}
+    else . end)

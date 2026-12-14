@@ -5,8 +5,9 @@
 # UTF-8, keeps the reader's own error out of what a call throws, refuses an id that would name
 # another path, leaves out the download no call uses, reads each member only as its JSON type, with
 # no setting a host makes for every mapper in its JVM, writes the comments' characters back, cuts
-# the generator's own words, as scripts/comments.awk says, and writes ApiVersion.java from the
-# document's info.version and server.
+# the generator's own words, as scripts/comments.awk says, writes ApiVersion.java from the
+# document's info.version and server, and writes Members.java, what each object of the document
+# holds, from the marks scripts/sdk-document.jq leaves over the models.
 # Nothing it writes is edited by hand. The SDK's own classes, XipSign.java, the webhook's check,
 # JsonTypes.java and api/WholeCall.java, are left as they are. The generator is
 # openapi-generator-cli on the PATH or, where OPENAPI_GENERATOR_JAR names one, that jar run by java.
@@ -53,6 +54,82 @@ if [ -f .openapi-generator/FILES ]; then
 fi
 
 generator generate -g java -i "$work/openapi.json" -o . -c openapi-generator.yaml
+
+# Jackson reads a member left out as null, and takes null wherever a member is: each object a call's
+# answer, a refusal or a webhook's event holds is held by JsonTypes to what scripts/sdk-document.jq
+# marks over each class the generator makes of an object schema, the members it requires, those
+# that take no null and the lists whose items take none. The marks are read into Members.java, each
+# by its class, and cut. Each model but AbstractOpenApiSchema holds one mark, over its class, or the
+# run stops here.
+grep -E "^$sources/model/[A-Za-z0-9_]+[.]java\$" .openapi-generator/FILES > "$work/models"
+mkdir "$work/models.out"
+if ! awk -v out="$work/models.out" -v entries="$work/members" '
+    function names(list,    part, count, i, text) {
+      count = split(list, part, ",")
+      text = ""
+      for (i = 1; i <= count; i++) {
+        text = text (i > 1 ? ", " : "") "\"" part[i] "\""
+      }
+      return "Set.of(" text ")"
+    }
+    FNR == 1 {
+      if (mark != "") {
+        failed = 1
+      }
+      if (number > 0) {
+        close(out "/" number)
+      }
+      number++
+      name = FILENAME
+      sub(/.*\//, "", name)
+      sub(/[.]java$/, "", name)
+      file[name] = 1
+    }
+    /^\/\/xipsign-members[|]/ {
+      if (mark != "" || name in marked || split($0, part, "[|]") != 4) {
+        failed = 1
+      }
+      mark = $0
+      next
+    }
+    mark != "" {
+      if ($1 != "public" || $2 != "class" || $3 != name) {
+        failed = 1
+      }
+      split(mark, part, "[|]")
+      marked[name] = 1
+      entry[++count] = "          Map.entry(\n" \
+        "              com.xiphub.xipsign.sdk.model." name ".class,\n" \
+        "              new Members(\n" \
+        "                  " names(part[2]) ",\n" \
+        "                  " names(part[3]) ",\n" \
+        "                  " names(part[4]) "))"
+      mark = ""
+    }
+    { print > (out "/" number) }
+    END {
+      if (mark != "" || count == 0) {
+        failed = 1
+      }
+      for (name in file) {
+        if ((name in marked) == (name == "AbstractOpenApiSchema")) {
+          failed = 1
+        }
+      }
+      for (i = 1; i <= count; i++) {
+        print entry[i] (i < count ? "," : ");") > entries
+      }
+      exit failed
+    }
+  ' $(cat "$work/models"); then
+  echo "openapi-generator wrote a model without its members' mark, or with two: see how JsonTypes should hold it to its schema." >&2
+  exit 1
+fi
+number=0
+while IFS= read -r file; do
+  number=$((number + 1))
+  cat "$work/models.out/$number" > "$file"
+done < "$work/models"
 
 # Each call is held to its time whole, and a reader's error never leaves it. As generated, a call is
 # sent with Java's request timeout, which ends once the answer's headers are in, so each goes
@@ -271,19 +348,14 @@ replace "$sources/api/XipSignApi.java" \
   }
 
   // Whether an answer is a refusal of the API: read as the document gives one, each member of its
-  // type, as XipSign.refusal reads it, with its code, message and request id there.
+  // type and each it requires there, as XipSign.refusal reads it.
   private boolean refusal(String body) {
-    com.xiphub.xipsign.sdk.model.ApiError read;
     try {
-      read = memberVarObjectMapper.readValue(body, com.xiphub.xipsign.sdk.model.ApiError.class);
+      return memberVarObjectMapper.readValue(body, com.xiphub.xipsign.sdk.model.ApiError.class)
+          != null;
     } catch (IOException | RuntimeException unread) {
       return false;
     }
-    return read != null
-        && read.getError() != null
-        && read.getError().getCode() != null
-        && read.getError().getMessage() != null
-        && read.getError().getRequestId() != null;
   }' \
   "keep a refusal and nothing of any other answer, and leave out the download no call uses"
 
@@ -373,7 +445,7 @@ for member in SealedCopyDownload:url SigningSession:embedUrl DraftCreated:prepar
   fi
 done
 
-if grep -rn -E 'java\.util\.logging|Logger|System\.(out|err)|printStackTrace|TODO|FIXME|&(lt|gt|amp|quot|#x?[0-9A-Fa-f]+);|[Oo]pen[Aa][Pp][Ii][- ]?[Gg]enerator|[Oo]pen[Aa][Pp][Ii][Tt]ools|annotation\.Generated' src/main/java; then
+if grep -rn -E 'java\.util\.logging|Logger|System\.(out|err)|printStackTrace|TODO|FIXME|xipsign-members|&(lt|gt|amp|quot|#x?[0-9A-Fa-f]+);|[Oo]pen[Aa][Pp][Ii][- ]?[Gg]enerator|[Oo]pen[Aa][Pp][Ii][Tt]ools|annotation\.Generated' src/main/java; then
   echo "openapi-generator wrote a line that logs, a marker, an HTML entity or its own name: see how to leave it out." >&2
   exit 1
 fi
@@ -393,3 +465,43 @@ final class ApiVersion {
   private ApiVersion() {}
 }
 EOF
+
+{
+  cat <<'EOF'
+/* Generated by scripts/generate.sh from openapi.json's schemas. Do not edit. */
+
+package com.xiphub.xipsign.sdk;
+
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * What each object of the API's document holds, by the class the SDK reads it into: the members its
+ * schema requires, those whose schema takes no null, and the lists whose items take none, each by
+ * its name in JSON. JsonTypes holds each object it reads to them.
+ */
+final class Members {
+
+  private static final Map<Class<?>, Members> OF =
+      Map.ofEntries(
+EOF
+  cat "$work/members"
+  cat <<'EOF'
+
+  final Set<String> required;
+  final Set<String> nonNull;
+  final Set<String> nonNullItems;
+
+  private Members(Set<String> required, Set<String> nonNull, Set<String> nonNullItems) {
+    this.required = required;
+    this.nonNull = nonNull;
+    this.nonNullItems = nonNullItems;
+  }
+
+  /** What an object read into type holds, or null for a type the document makes no object of. */
+  static Members of(Class<?> type) {
+    return OF.get(type);
+  }
+}
+EOF
+} > "$sources/Members.java"
