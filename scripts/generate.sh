@@ -214,17 +214,20 @@ replace "$sources/api/XipSignApi.java" \
     return new ApiException(response.statusCode(), message, response.headers(), body);
   }
 
-  // Whether an answer is a refusal of the API, by the schema the document gives one.
+  // Whether an answer is a refusal of the API: read as the document gives one, each member of its
+  // type, as XipSign.refusal reads it, with its code, message and request id there.
   private boolean refusal(String body) {
-    com.fasterxml.jackson.databind.JsonNode error;
+    com.xiphub.xipsign.sdk.model.ApiError read;
     try {
-      error = memberVarObjectMapper.readTree(body).path("error");
+      read = memberVarObjectMapper.readValue(body, com.xiphub.xipsign.sdk.model.ApiError.class);
     } catch (IOException | RuntimeException unread) {
       return false;
     }
-    return error.path("code").isTextual()
-        && error.path("message").isTextual()
-        && error.path("request_id").isTextual();
+    return read != null
+        && read.getError() != null
+        && read.getError().getCode() != null
+        && read.getError().getMessage() != null
+        && read.getError().getRequestId() != null;
   }' \
   "keep a refusal and nothing of any other answer"
 

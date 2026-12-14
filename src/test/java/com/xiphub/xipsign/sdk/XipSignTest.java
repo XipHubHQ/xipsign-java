@@ -408,6 +408,8 @@ class XipSignTest {
             "{\"error\":{\"code\":\"signature=example\"}}",
             REFUSAL.replace("\"message\":\"stand-in\"", "\"message\":1"),
             "{\"error\":{\"code\":1,\"message\":true,\"request_id\":5}}",
+            REFUSAL.replace("}}", ",\"valid_versions\":[1]}}"),
+            REFUSAL.replace("}}", ",\"valid_versions\":\"signature=example\"}}"),
             REFUSAL + " signature=example",
             REFUSAL + "," + REFUSAL,
             REFUSAL + REFUSAL,
