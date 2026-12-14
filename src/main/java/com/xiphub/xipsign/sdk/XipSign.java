@@ -183,7 +183,7 @@ public final class XipSign extends XipSignApi {
      *
      * @param baseUrl where the API answers
      * @return this builder
-     * @throws IllegalArgumentException if the base URL is not https
+     * @throws IllegalArgumentException where the address is neither https nor http on this machine
      */
     public Builder baseUrl(String baseUrl) {
       this.baseUrl = address(Objects.requireNonNull(baseUrl, "baseUrl"));

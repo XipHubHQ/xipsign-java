@@ -25,7 +25,7 @@ public final class WebhookVerificationException extends Exception {
     /** No secret was given, or one isn't {@code whsec_} and the base64 of a key. */
     SECRET_INVALID,
 
-    /** The tolerance given is less than 0. */
+    /** No tolerance was given, or it is less than 0. */
     TOLERANCE_INVALID,
 
     /**
