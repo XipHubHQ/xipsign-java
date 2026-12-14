@@ -69,6 +69,13 @@ public class XipSignApi {
     static HttpRequest.Builder withAdditionalHeaders(HttpRequest.Builder builder, Map<String, String> headers) {
         if (headers != null) {
             for (Map.Entry<String, String> entry : headers.entrySet()) {
+                // The client sets its own key on each call, in place of any Authorization the call
+                // names, which would send the call into the org of the client: it is refused, its
+                // value never set.
+                if ("Authorization".equalsIgnoreCase(entry.getKey())) {
+                    throw new IllegalArgumentException(
+                        "A call takes no key of its own: make a client with XipSign.builder(apiKey) for each key.");
+                }
                 builder.header(entry.getKey(), entry.getValue());
             }
         }

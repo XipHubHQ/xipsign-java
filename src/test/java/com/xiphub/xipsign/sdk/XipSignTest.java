@@ -11,8 +11,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
 import com.xiphub.xipsign.sdk.model.ApiErrorObject;
+import com.xiphub.xipsign.sdk.model.ConvertDocument;
+import com.xiphub.xipsign.sdk.model.CreateDraft;
+import com.xiphub.xipsign.sdk.model.CreateEnvelope;
 import com.xiphub.xipsign.sdk.model.CreateEnvelopeFromTemplate;
 import com.xiphub.xipsign.sdk.model.CreateSigningSession;
+import com.xiphub.xipsign.sdk.model.SearchEnvelopes;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
@@ -44,8 +48,9 @@ import org.junit.jupiter.api.Test;
  * stops a call at its time, one whose answer keeps coming among them, closing its connection, and
  * an interrupted one as an interrupt; reads a refusal in the API's words, with its headers, and
  * keeps nothing of any other answer, two objects, a look-alike or one that leaves out a member or
- * holds a null where the document takes none among them, nor reads one as a refusal itself; and
- * refuses an id that would name another path before anything is sent.
+ * holds a null where the document takes none among them, nor reads one as a refusal itself;
+ * refuses an id that would name another path, and an Authorization a call is given, in any case of
+ * its name, before anything is sent; and sends every other header a call is given.
  */
 class XipSignTest {
 
@@ -81,6 +86,36 @@ class XipSignTest {
               (client, id) ->
                   client.createEnvelopeFromTemplate(
                       id, "template-1", new CreateEnvelopeFromTemplate()));
+
+  // A call of each operation, given a map of headers of its own.
+  private interface CallWithHeaders {
+    void make(XipSign client, Map<String, String> headers) throws Exception;
+  }
+
+  private static final Map<String, CallWithHeaders> CALLS_WITH_HEADERS =
+      Map.of(
+          "convertDocument",
+              (client, headers) -> client.convertDocument(new ConvertDocument(), headers),
+          "createDraft",
+              (client, headers) -> client.createDraft("draft-1", new CreateDraft(), headers),
+          "createEnvelope",
+              (client, headers) ->
+                  client.createEnvelope("envelope-1", new CreateEnvelope(), headers),
+          "createEnvelopeFromTemplate",
+              (client, headers) ->
+                  client.createEnvelopeFromTemplate(
+                      ID, "template-1", new CreateEnvelopeFromTemplate(), headers),
+          "createSigningSession",
+              (client, headers) ->
+                  client.createSigningSession(
+                      ID, "session-1", new CreateSigningSession(), headers),
+          "getEnvelope", (client, headers) -> client.getEnvelope(ID, headers),
+          "getSealedCopy", (client, headers) -> client.getSealedCopy(ID, headers),
+          "listEnvelopes",
+              (client, headers) -> client.listEnvelopes(null, null, null, null, headers),
+          "searchEnvelopes",
+              (client, headers) -> client.searchEnvelopes(new SearchEnvelopes(), headers),
+          "voidEnvelope", (client, headers) -> client.voidEnvelope(ID, "void-1", headers));
 
   private static XipSign clientOf(StandIn standIn) {
     return XipSign.builder(KEY).httpClient(standIn).build();
@@ -187,8 +222,7 @@ class XipSignTest {
   void eachRequestCarriesTheKeyTheVersionAndTheSdksName() throws ApiException {
     StandIn standIn = StandIn.answering(200, ENVELOPE);
 
-    clientOf(standIn)
-        .getEnvelope(ID, Map.of("Authorization", "Bearer another", "Xip-Version", "2025-01-01"));
+    clientOf(standIn).getEnvelope(ID, Map.of("Xip-Version", "2025-01-01"));
 
     HttpHeaders sent = standIn.requests.get(0).headers();
     assertEquals(List.of("Bearer " + KEY), sent.allValues("Authorization"));
@@ -490,6 +524,54 @@ class XipSignTest {
       String segment = path.substring("/envelopes/".length());
       assertFalse(segment.contains("/"), path);
       assertEquals(id, URLDecoder.decode(segment, StandardCharsets.UTF_8), path);
+    }
+  }
+
+  @Test
+  void aCallRefusesAnAuthorizationOfItsOwnAndSendsNothing() {
+    String another = "xipsign_key_live_" + "b".repeat(32);
+    Set<String> said = new TreeSet<>();
+    for (Map.Entry<String, CallWithHeaders> each : CALLS_WITH_HEADERS.entrySet()) {
+      for (String name : new String[] {"Authorization", "authorization", "AUTHORIZATION"}) {
+        // A value the JDK won't set among them: its own refusal would quote the key.
+        for (String value : new String[] {"Bearer " + another, "Bearer " + another + "\r\n"}) {
+          StandIn standIn = StandIn.answering(200, ENVELOPE);
+          Map<String, String> headers = Map.of(name, value, "X-Example", "kept");
+          String what = each.getKey() + " " + name;
+
+          IllegalArgumentException refused =
+              assertThrows(
+                  IllegalArgumentException.class,
+                  () -> each.getValue().make(clientOf(standIn), headers),
+                  what);
+
+          assertEquals(List.of(), standIn.requests, what);
+          assertNull(refused.getCause(), what);
+          assertFalse(refused.toString().contains(KEY), what);
+          assertFalse(refused.toString().contains(another), what);
+          said.add(refused.getMessage());
+        }
+      }
+    }
+    assertEquals(1, said.size(), said.toString());
+    assertTrue(said.iterator().next().contains("XipSign.builder(apiKey)"), said.toString());
+  }
+
+  @Test
+  void aCallSendsEveryOtherHeaderItIsGivenUnderTheClientsKey() {
+    Map<String, String> headers = Map.of("X-Example", "kept", "X-Another", "also kept");
+    for (Map.Entry<String, CallWithHeaders> each : CALLS_WITH_HEADERS.entrySet()) {
+      StandIn standIn = StandIn.answering(400, REFUSAL);
+
+      assertThrows(
+          ApiException.class,
+          () -> each.getValue().make(clientOf(standIn), headers),
+          each.getKey());
+
+      HttpHeaders sent = standIn.requests.get(0).headers();
+      assertEquals(List.of("kept"), sent.allValues("X-Example"), each.getKey());
+      assertEquals(List.of("also kept"), sent.allValues("X-Another"), each.getKey());
+      assertEquals(List.of("Bearer " + KEY), sent.allValues("Authorization"), each.getKey());
     }
   }
 }

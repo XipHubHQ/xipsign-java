@@ -1,8 +1,9 @@
 package com.xiphub.xipsign.sdk;
 
 // The SDK's own messages, each what happened and what to do. Their text never holds a key, a
-// secret, a signature or any of an answer. A call's own two, where its id is missing and where its
-// answer can't be read, are scripts/generate.sh's, which writes them into the calls.
+// secret, a signature or any of an answer. A call's own three, where its id is missing, where
+// it is given an Authorization and where its answer can't be read, are scripts/generate.sh's,
+// which writes them into the calls.
 final class Messages {
 
   // The builder's, where its base URL is neither https nor http on this machine: the key would go

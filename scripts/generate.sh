@@ -3,11 +3,12 @@
 # it is generated from, openapi-generator 7.17.0 generates the client from that with
 # openapi-generator.yaml, and this script holds each call to its time whole, reads each answer as
 # UTF-8, keeps the reader's own error out of what a call throws, refuses an id that would name
-# another path, leaves out the download no call uses, reads each member only as its JSON type, with
-# no setting a host makes for every mapper in its JVM, writes the comments' characters back, cuts
-# the generator's own words, as scripts/comments.awk says, writes ApiVersion.java from the
-# document's info.version and server, and writes Members.java, what each object of the document
-# holds, from the marks scripts/sdk-document.jq leaves over the models.
+# another path and an Authorization a call is given, leaves out the download no call uses, reads
+# each member only as its JSON type, with no setting a host makes for every mapper in its JVM,
+# writes the comments' characters back, cuts the generator's own words, as scripts/comments.awk
+# says, writes ApiVersion.java from the document's info.version and server, and writes
+# Members.java, what each object of the document holds, from the marks scripts/sdk-document.jq
+# leaves over the models.
 # Nothing it writes is edited by hand. The SDK's own classes, XipSign.java, the webhook's check,
 # JsonTypes.java and api/WholeCall.java, are left as they are. The generator is
 # openapi-generator-cli on the PATH or, where OPENAPI_GENERATOR_JAR names one, that jar run by java.
@@ -358,6 +359,33 @@ replace "$sources/api/XipSignApi.java" \
     }
   }' \
   "keep a refusal and nothing of any other answer, and leave out the download no call uses"
+
+# A call's map of headers is set on its request before the client sets its own key there, in place
+# of any Authorization the map holds: a call given one would go under the key of the client, into
+# its org, and not under the key it was given. So a map that names an Authorization, in any case, is
+# refused in the SDK's words, its value never set, since the JDK's own refusal of a header quotes
+# the value. Each call sets its map through the one helper, or the run stops here.
+replace "$sources/api/XipSignApi.java" \
+'    static HttpRequest.Builder withAdditionalHeaders(HttpRequest.Builder builder, Map<String, String> headers) {
+        if (headers != null) {
+            for (Map.Entry<String, String> entry : headers.entrySet()) {
+                builder.header(entry.getKey(), entry.getValue());' \
+'    static HttpRequest.Builder withAdditionalHeaders(HttpRequest.Builder builder, Map<String, String> headers) {
+        if (headers != null) {
+            for (Map.Entry<String, String> entry : headers.entrySet()) {
+                // The client sets its own key on each call, in place of any Authorization the call
+                // names, which would send the call into the org of the client: it is refused, its
+                // value never set.
+                if ("Authorization".equalsIgnoreCase(entry.getKey())) {
+                    throw new IllegalArgumentException(
+                        "A call takes no key of its own: make a client with XipSign.builder(apiKey) for each key.");
+                }
+                builder.header(entry.getKey(), entry.getValue());' \
+  "refuse an Authorization a call is given"
+if [ "$(grep -c '^    localVarRequestBuilder = HttpRequestBuilderExtensions[.]withAdditionalHeaders(localVarRequestBuilder, headers);$' "$sources/api/XipSignApi.java")" != "$calls" ]; then
+  echo "openapi-generator wrote XipSignApi another way: see how each call should set its map of headers." >&2
+  exit 1
+fi
 
 # The JSON reader takes the first value of an answer and leaves what follows it: an answer with
 # anything after its value can't be read either.
