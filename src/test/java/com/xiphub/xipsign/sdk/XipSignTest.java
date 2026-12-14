@@ -533,11 +533,15 @@ class XipSignTest {
     Set<String> said = new TreeSet<>();
     for (Map.Entry<String, CallWithHeaders> each : CALLS_WITH_HEADERS.entrySet()) {
       for (String name : new String[] {"Authorization", "authorization", "AUTHORIZATION"}) {
-        // A value the JDK won't set among them: its own refusal would quote the key.
-        for (String value : new String[] {"Bearer " + another, "Bearer " + another + "\r\n"}) {
+        // The key alone, the key as a value the JDK won't set, and the key beside a header the
+        // JDK won't set: the JDK's own refusal would quote the value.
+        for (Map<String, String> headers :
+            List.of(
+                Map.of(name, "Bearer " + another),
+                Map.of(name, "Bearer " + another + "\r\n", "X-Example", "kept"),
+                Map.of(name, "Bearer " + another, "X-Example", "kept\r\n"))) {
           StandIn standIn = StandIn.answering(200, ENVELOPE);
-          Map<String, String> headers = Map.of(name, value, "X-Example", "kept");
-          String what = each.getKey() + " " + name;
+          String what = each.getKey() + " " + headers.keySet();
 
           IllegalArgumentException refused =
               assertThrows(

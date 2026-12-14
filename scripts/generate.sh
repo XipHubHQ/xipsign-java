@@ -362,8 +362,9 @@ replace "$sources/api/XipSignApi.java" \
 
 # A call's map of headers is set on its request before the client sets its own key there, in place
 # of any Authorization the map holds: a call given one would go under the key of the client, into
-# its org, and not under the key it was given. So a map that names an Authorization, in any case, is
-# refused in the SDK's words, its value never set, since the JDK's own refusal of a header quotes
+# its org, and not under the key it was given. So the map is read once, and one that names an
+# Authorization, in any case, is refused in the SDK's words before any of its headers is set: the
+# JDK's own refusal of a header, one before it in the map among them, would come first, and quote
 # the value. Each call sets its map through the one helper, or the run stops here.
 replace "$sources/api/XipSignApi.java" \
 '    static HttpRequest.Builder withAdditionalHeaders(HttpRequest.Builder builder, Map<String, String> headers) {
@@ -372,14 +373,17 @@ replace "$sources/api/XipSignApi.java" \
                 builder.header(entry.getKey(), entry.getValue());' \
 '    static HttpRequest.Builder withAdditionalHeaders(HttpRequest.Builder builder, Map<String, String> headers) {
         if (headers != null) {
-            for (Map.Entry<String, String> entry : headers.entrySet()) {
-                // The client sets its own key on each call, in place of any Authorization the call
-                // names, which would send the call into the org of the client: it is refused, its
-                // value never set.
+            // The client sets its own key on each call, in place of any Authorization the call
+            // names, which would send the call into the org of the client: a map that names one is
+            // refused before any of its headers is set, so that no value of it is quoted.
+            List<Map.Entry<String, String>> given = new ArrayList<>(headers.entrySet());
+            for (Map.Entry<String, String> entry : given) {
                 if ("Authorization".equalsIgnoreCase(entry.getKey())) {
                     throw new IllegalArgumentException(
                         "A call takes no key of its own: make a client with XipSign.builder(apiKey) for each key.");
                 }
+            }
+            for (Map.Entry<String, String> entry : given) {
                 builder.header(entry.getKey(), entry.getValue());' \
   "refuse an Authorization a call is given"
 if [ "$(grep -c '^    localVarRequestBuilder = HttpRequestBuilderExtensions[.]withAdditionalHeaders(localVarRequestBuilder, headers);$' "$sources/api/XipSignApi.java")" != "$calls" ]; then
