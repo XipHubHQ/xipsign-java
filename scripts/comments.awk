@@ -40,8 +40,6 @@ BEGIN {
   cut["* @return Headers as an HttpHeaders object"] = 1
   cut["* @return Response body in the form of string"] = 1
   cut["* Is nullable"] = 1
-  cut["* @param response Response"] = 1
-  cut["* @throws ApiException If fail to read file content from response and write to disk"] = 1
   cut["* @throws ApiException if fails to make API call"] = 1
   # Lines whose last words go: how to use a name, or a unit the name doesn't take.
   shorten["* Set a custom async response interceptor. Use this interceptor when asyncNative is set to 'true'."] = "* Set a custom async response interceptor."

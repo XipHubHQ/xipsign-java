@@ -3,9 +3,10 @@
 # it is generated from, openapi-generator 7.17.0 generates the client from that with
 # openapi-generator.yaml, and this script holds each call to its time whole, reads each answer as
 # UTF-8, keeps the reader's own error out of what a call throws, refuses an id that would name
-# another path, reads each member only as its JSON type, with no setting a host makes for every
-# mapper in its JVM, writes the comments' characters back, cuts the generator's own words, as
-# scripts/comments.awk says, and writes ApiVersion.java from the document's info.version and server.
+# another path, leaves out the download no call uses, reads each member only as its JSON type, with
+# no setting a host makes for every mapper in its JVM, writes the comments' characters back, cuts
+# the generator's own words, as scripts/comments.awk says, and writes ApiVersion.java from the
+# document's info.version and server.
 # Nothing it writes is edited by hand. The SDK's own classes, XipSign.java, the webhook's check,
 # JsonTypes.java and api/WholeCall.java, are left as they are. The generator is
 # openapi-generator-cli on the PATH or, where OPENAPI_GENERATOR_JAR names one, that jar run by java.
@@ -195,7 +196,14 @@ replace() {
 
 # An error keeps a refusal of the API, read by the schema the document gives one, and nothing of any
 # other answer, whatever its status: not its body and not its headers, which may hold an address or
-# a key. No message quotes a body.
+# a key. No message quotes a body. The public method the generator writes after it, which saves an
+# answer's body to a file of the disk, goes with its helper and File's import, since every call
+# answers JSON and none uses it.
+replace "$sources/api/XipSignApi.java" \
+'import java.io.ByteArrayOutputStream;
+import java.io.File;' \
+'import java.io.ByteArrayOutputStream;' \
+  "leave out the download no call uses"
 replace "$sources/api/XipSignApi.java" \
 '    String message = formatExceptionMessage(operationId, response.statusCode(), body);
     return new ApiException(response.statusCode(), message, response.headers(), body);
@@ -206,6 +214,54 @@ replace "$sources/api/XipSignApi.java" \
       body = "[no body]";
     }
     return operationId + " call failed with: " + statusCode + " - " + body;
+  }
+
+  /**
+   * Download file from the given response.
+   *
+   * @param response Response
+   * @return File
+   * @throws ApiException If fail to read file content from response and write to disk
+   */
+  public File downloadFileFromResponse(HttpResponse<InputStream> response) throws ApiException {
+    try {
+      File file = prepareDownloadFile(response);
+      java.nio.file.Files.copy(response.body(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+      return file;
+    } catch (IOException e) {
+      throw new ApiException(e);
+    }
+  }
+
+  /**
+   * <p>Prepare the file for download from the response.</p>
+   *
+   * @param response a {@link java.net.http.HttpResponse} object.
+   * @return a {@link java.io.File} object.
+   * @throws java.io.IOException if any.
+   */
+  private File prepareDownloadFile(HttpResponse<InputStream> response) throws IOException {
+    String filename = null;
+    java.util.Optional<String> contentDisposition = response.headers().firstValue("Content-Disposition");
+    if (contentDisposition.isPresent() && !"".equals(contentDisposition.get())) {
+      // Get filename from the Content-Disposition header.
+      java.util.regex.Pattern pattern = java.util.regex.Pattern.compile("filename=['"'"'\"]?([^'"'"'\"\\s]+)['"'"'\"]?");
+      java.util.regex.Matcher matcher = pattern.matcher(contentDisposition.get());
+      if (matcher.find())
+        filename = matcher.group(1);
+    }
+    File file = null;
+    if (filename != null) {
+      java.nio.file.Path tempDir = java.nio.file.Files.createTempDirectory("swagger-gen-native");
+      java.nio.file.Path filePath = java.nio.file.Files.createFile(tempDir.resolve(filename));
+      file = filePath.toFile();
+      tempDir.toFile().deleteOnExit();   // best effort cleanup
+      file.deleteOnExit(); // best effort cleanup
+    } else {
+      file = java.nio.file.Files.createTempFile("download-", "").toFile();
+      file.deleteOnExit(); // best effort cleanup
+    }
+    return file;
   }' \
 '    if (!refusal(body)) {
       return new ApiException(response.statusCode(), "The answer couldn'"'"'t be read.");
@@ -229,7 +285,7 @@ replace "$sources/api/XipSignApi.java" \
         && read.getError().getMessage() != null
         && read.getError().getRequestId() != null;
   }' \
-  "keep a refusal and nothing of any other answer"
+  "keep a refusal and nothing of any other answer, and leave out the download no call uses"
 
 # The JSON reader takes the first value of an answer and leaves what follows it: an answer with
 # anything after its value can't be read either.
