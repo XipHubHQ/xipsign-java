@@ -31,7 +31,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -39,10 +41,10 @@ import org.junit.jupiter.api.Test;
  * https addresses and this machine's alone, and sends the key only there; calls this machine over
  * http through no proxy, the one the JVM gives every client among them, and https through the
  * client's own; names itself and the version it is made from; prints no key; follows no redirect;
- * stops a call at its time, one whose answer keeps coming among them, and an interrupted one as an
- * interrupt; reads a refusal in the API's words, with its headers, and keeps nothing of any other
- * answer, two objects or a look-alike among them; and refuses an id that would name another path
- * before anything is sent.
+ * stops a call at its time, one whose answer keeps coming among them, closing its connection, and
+ * an interrupted one as an interrupt; reads a refusal in the API's words, with its headers, and
+ * keeps nothing of any other answer, two objects or a look-alike among them; and refuses an id that
+ * would name another path before anything is sent.
  */
 class XipSignTest {
 
@@ -301,9 +303,11 @@ class XipSignTest {
 
   // The JDK's own request timeout ends once the answer's headers are in, on Java 11 and 21: a
   // server that sends them and then keeps sending the body is cut off at the call's time all the
-  // same.
+  // same, and its connection is closed then, so that its writes soon fail, where on Java 11 the JDK
+  // would read the answer on to its end, half a minute here.
   @Test
-  void aCallWhoseAnswerKeepsComingStopsAtItsTime() throws Exception {
+  void aCallWhoseAnswerKeepsComingStopsAtItsTimeAndClosesItsConnection() throws Exception {
+    CountDownLatch closed = new CountDownLatch(1);
     HttpServer server =
         serving(
             exchange -> {
@@ -317,7 +321,8 @@ class XipSignTest {
                   Thread.sleep(10);
                 }
               } catch (IOException gone) {
-                // The client stopped reading.
+                // The client closed the connection.
+                closed.countDown();
               } catch (InterruptedException stopped) {
                 Thread.currentThread().interrupt();
               }
@@ -335,6 +340,9 @@ class XipSignTest {
       Duration took = Duration.ofNanos(System.nanoTime() - start);
       assertInstanceOf(HttpTimeoutException.class, thrown.getCause());
       assertTrue(took.compareTo(Duration.ofSeconds(10)) < 0, took.toString());
+      assertTrue(
+          closed.await(5, TimeUnit.SECONDS),
+          "The server could still write 5 seconds after the call's time.");
     } finally {
       server.stop(0);
     }
