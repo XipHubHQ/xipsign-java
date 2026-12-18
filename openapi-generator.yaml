@@ -1,0 +1,35 @@
+# openapi-generator 7.17.0's settings for the SDK, which scripts/generate.sh passes it with the
+# document scripts/sdk-document.jq writes. artifactVersion names each release.
+
+# The JDK's own HTTP client, which leaves Jackson as all the SDK needs at run time.
+library: native
+groupId: com.xiphub
+artifactId: xipsign-sdk
+artifactVersion: 0.1.0
+invokerPackage: com.xiphub.xipsign.sdk
+apiPackage: com.xiphub.xipsign.sdk.api
+modelPackage: com.xiphub.xipsign.sdk.model
+# Every member that may be null is one the API always sends, so no member needs a third state for
+# one left out.
+openApiNullable: false
+# Jakarta's annotations, which the build alone needs.
+useJakartaEe: true
+# No call takes an object in its query, so no model writes what it holds as one.
+supportUrlQuery: false
+hideGenerationTimestamp: true
+# Each call takes its parameters as one value too, so that a new optional parameter breaks no
+# caller.
+useSingleRequestParameter: true
+globalProperties:
+  apiTests: 'false'
+  modelTests: 'false'
+  apiDocs: 'false'
+  modelDocs: 'false'
+# Each shape written inside another keeps a type of its own, named for where it is.
+inlineSchemaOptions:
+  SKIP_SCHEMA_REUSE: 'true'
+# Java has an Error of its own: the API's refusal is ApiError.
+modelNameMappings:
+  Error: ApiError
+inlineSchemaNameMappings:
+  Error_error: ApiErrorObject
