@@ -2,6 +2,7 @@ package com.xiphub.xipsign.sdk;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -10,6 +11,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.StreamReadConstraints;
 import com.fasterxml.jackson.core.StreamWriteConstraints;
 import com.fasterxml.jackson.core.exc.StreamConstraintsException;
+import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -294,9 +296,13 @@ class AnswersTest {
         StreamWriteConstraints.builder().maxNestingDepth(1).build());
     try {
       assertThrows(StreamConstraintsException.class, () -> new ObjectMapper().readTree(WAITING));
-      assertThrows(
+      // Databind wraps what a write is refused with in its own exception.
+      assertInstanceOf(
           StreamConstraintsException.class,
-          () -> new ObjectMapper().writeValueAsString(List.of(List.of(1))));
+          assertThrows(
+                  JsonMappingException.class,
+                  () -> new ObjectMapper().writeValueAsString(List.of(List.of(1))))
+              .getCause());
 
       read = clientOf(reading).getEnvelope(ID);
       clientOf(sending)
