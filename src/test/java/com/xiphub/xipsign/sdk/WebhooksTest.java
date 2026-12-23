@@ -37,7 +37,8 @@ import org.junit.jupiter.api.Test;
  * the tolerance it is given; what is given as nothing is refused for its reason; and a signed event
  * with a member of another JSON type than the document's, a member left out, a null where the
  * document takes none, or two events, is refused as a body that can't be read, while one with null
- * where the document takes null is taken.
+ * where the document takes null is taken. An event names the recipient whose turn it tells of, and
+ * none where it tells of no one's, and one with a role or a status added later is taken.
  */
 class WebhooksTest {
 
@@ -128,6 +129,12 @@ class WebhooksTest {
 
   private static String secret() {
     return "whsec_" + Base64.getEncoder().encodeToString(key());
+  }
+
+  // The event verifyWebhook hands back for a body signed now.
+  static WebhookEvent taken(String body) throws Exception {
+    byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+    return XipSign.verifyWebhook(bytes, signedAt(Instant.now(), key(), bytes), secret());
   }
 
   @Test
@@ -292,16 +299,25 @@ class WebhooksTest {
   // Jackson, as it comes, reads a member left out as null, and takes null for any member and any
   // item of a list. The event the check takes holds each member of its schema and of its
   // envelope's, each one the document requires; the document takes null in the envelope's
-  // seal_failure and sealed_copy and a recipient's signed_at, declined_at and decline_reason, and
-  // in no other member and no item of a list. So a signed event with a member left out, null in
-  // any other member or a null item is refused as a body that can't be read, and one with null in
-  // those five is taken.
+  // seal_failure and sealed_copy and in a recipient's host_email, signed_at, approved_at,
+  // declined_at, decline_reason, handed_off_at and handed_off_to, and in no other member and no
+  // item of a list. So a signed event with a member left out, null in any other member or a null
+  // item is refused as a body that can't be read, and one with null in those nine is taken.
   @Test
   void aSignedEventMissingAMemberOrHoldingANullWhereTheDocumentTakesNoneIsRefused()
       throws Exception {
     String taken = new String(takenBody(), StandardCharsets.UTF_8);
     Set<String> nullable =
-        Set.of("seal_failure", "sealed_copy", "signed_at", "declined_at", "decline_reason");
+        Set.of(
+            "seal_failure",
+            "sealed_copy",
+            "host_email",
+            "signed_at",
+            "approved_at",
+            "declined_at",
+            "decline_reason",
+            "handed_off_at",
+            "handed_off_to");
     List<String> refusedBodies = new ArrayList<>();
     List<String> takenBodies = new ArrayList<>();
     String[] objects = {
@@ -344,5 +360,60 @@ class WebhooksTest {
       assertNotNull(
           assertDoesNotThrow(() -> XipSign.verifyWebhook(bytes, headers, secret()), body), body);
     }
+  }
+
+  // recipient.signed, recipient.approved and recipient.handed_off each name, in their envelope,
+  // the recipient whose turn they tell of; an event of a type added later may too.
+  @Test
+  void anEventNamesTheRecipientWhoseTurnItTellsOfAndOtherwiseNone() throws Exception {
+    Map<String, String> examples = Contract.load().webhookExamples;
+    Set<String> naming = new TreeSet<>();
+
+    for (Map.Entry<String, String> example : examples.entrySet()) {
+      String recipient = JSON.readTree(example.getValue()).at("/data/recipient_id").textValue();
+
+      assertEquals(recipient, taken(example.getValue()).getRecipientId(), example.getKey());
+      if (recipient != null) {
+        naming.add(example.getKey());
+      }
+    }
+
+    assertEquals(
+        Set.of("recipient.approved", "recipient.handed_off", "recipient.signed"), naming);
+    ObjectNode later = (ObjectNode) JSON.readTree(examples.get("recipient.signed"));
+    later.put("type", "recipient.viewed");
+    assertEquals(
+        later.at("/data/recipient_id").textValue(),
+        taken(JSON.writeValueAsString(later)).getRecipientId());
+  }
+
+  @Test
+  void anEventWhoseRecipientIdIsLeftOutOrIsNoStringIsTakenAndNamesNone() throws Exception {
+    String example = Contract.load().webhookExamples.get("recipient.signed");
+    ObjectNode leftOut = (ObjectNode) JSON.readTree(example);
+    ((ObjectNode) leftOut.at("/data")).remove("recipient_id");
+    ObjectNode number = (ObjectNode) JSON.readTree(example);
+    ((ObjectNode) number.at("/data")).put("recipient_id", 1);
+    ObjectNode nothing = (ObjectNode) JSON.readTree(example);
+    ((ObjectNode) nothing.at("/data")).putNull("recipient_id");
+
+    for (ObjectNode body : List.of(leftOut, number, nothing)) {
+      WebhookEvent event = taken(JSON.writeValueAsString(body));
+
+      assertEquals("recipient.signed", event.getType());
+      assertNull(event.getRecipientId(), body.toString());
+    }
+  }
+
+  @Test
+  void anEventWithARoleAndAStatusAddedLaterIsTaken() throws Exception {
+    ObjectNode body = (ObjectNode) JSON.readTree(takenBody());
+    ObjectNode recipient = (ObjectNode) body.at("/data/recipients/0");
+    recipient.put("role", "witness").put("status", "delegated");
+
+    WebhookEvent event = taken(JSON.writeValueAsString(body));
+
+    assertEquals("witness", event.getData().getRecipients().get(0).getRole());
+    assertEquals("delegated", event.getData().getRecipients().get(0).getStatus());
   }
 }

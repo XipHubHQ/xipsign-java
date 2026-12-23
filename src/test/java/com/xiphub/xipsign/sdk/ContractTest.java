@@ -15,7 +15,9 @@ import com.xiphub.xipsign.sdk.model.CreateDraft;
 import com.xiphub.xipsign.sdk.model.CreateEnvelope;
 import com.xiphub.xipsign.sdk.model.CreateEnvelopeFromTemplate;
 import com.xiphub.xipsign.sdk.model.CreateSigningSession;
+import com.xiphub.xipsign.sdk.model.CreateWebhook;
 import com.xiphub.xipsign.sdk.model.SearchEnvelopes;
+import com.xiphub.xipsign.sdk.model.SignSigningRequest;
 import com.xiphub.xipsign.sdk.model.WebhookEvent;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -31,15 +33,17 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Each of the SDK's calls sends the request the API's document asks for: its method and path on the
- * document's server, the key as a bearer token, the version, and every parameter and body as the
- * document's schemas take them. The calls are typed by the SDK, so they compile only as the
- * generated code allows, and each request they send is read against the document itself. The
- * stand-in answers each with the document's own example, which the SDK reads.
+ * document's server, the key or access token as a bearer token, the version, and every parameter
+ * and body as the document's schemas take them. The calls are typed by the SDK, so they compile
+ * only as the generated code allows, and each request they send is read against the document
+ * itself. The stand-in answers each with the document's own example, which the SDK reads.
  */
 class ContractTest {
 
   private static final String ID = "01JF8Q4ZK3M7T2V9W5X1YH0RAB";
   private static final String KEY = "xipsign_key_test_" + "a".repeat(32);
+  // A stand-in for the access token of a connected app, made by repetition.
+  private static final String TOKEN = "stand-in-" + "t".repeat(40);
 
   // One request of an operation, with arguments the document takes and, where it takes a body, the
   // document's example of it.
@@ -82,10 +86,25 @@ class ContractTest {
           entry(
               "createDraft",
               (client, example) ->
-                  client.createDraft("draft-1", body(example, CreateDraft.class))));
+                  client.createDraft("draft-1", body(example, CreateDraft.class))),
+          entry("getConnection", (client, example) -> client.getConnection()),
+          entry(
+              "listSigningRequests",
+              (client, example) -> client.listSigningRequests("cursor", null, 20)),
+          entry("getSigningRequest", (client, example) -> client.getSigningRequest(ID)),
+          entry(
+              "signSigningRequest",
+              (client, example) ->
+                  client.signSigningRequest(
+                      ID, "sign-1", body(example, SignSigningRequest.class))),
+          entry(
+              "createWebhook",
+              (client, example) ->
+                  client.createWebhook("webhook-1", body(example, CreateWebhook.class))),
+          entry("deleteWebhook", (client, example) -> client.deleteWebhook(ID)));
 
-  private static XipSign clientOf(StandIn standIn) {
-    return XipSign.builder(KEY).httpClient(standIn).build();
+  private static XipSign clientOf(StandIn standIn, String credential) {
+    return XipSign.builder(credential).httpClient(standIn).build();
   }
 
   @Test
@@ -121,13 +140,16 @@ class ContractTest {
     Contract document = Contract.load();
     for (Contract.Operation operation : document.offered()) {
       StandIn standIn = StandIn.answering(operation.success, operation.example);
+      String credential = operation.takesKey ? KEY : TOKEN;
 
-      CALLS.get(operation.id).make(clientOf(standIn), operation.requestExample);
+      CALLS.get(operation.id).make(clientOf(standIn, credential), operation.requestExample);
 
       assertEquals(1, standIn.requests.size(), operation.id);
       HttpRequest request = standIn.requests.get(0);
       assertEquals(
-          List.of("Bearer " + KEY), request.headers().allValues("Authorization"), operation.id);
+          List.of("Bearer " + credential),
+          request.headers().allValues("Authorization"),
+          operation.id);
       Contract.Reading read = document.readRequest(request, XipSign.API_VERSION);
       assertEquals(operation.id, read.id, request.uri().toString());
       assertEquals(List.of(), read.refused, operation.id);
@@ -142,14 +164,21 @@ class ContractTest {
   void eachBodyTheWebhooksPostIsTypedByTheSdk() throws Exception {
     Contract document = Contract.load();
     assertEquals(
-        Set.of("envelope.completed", "envelope.declined", "envelope.expired", "envelope.voided"),
+        Set.of(
+            "envelope.completed",
+            "envelope.declined",
+            "envelope.expired",
+            "envelope.voided",
+            "recipient.approved",
+            "recipient.handed_off",
+            "recipient.signed"),
         document.webhooks.keySet());
     ObjectMapper json = ApiClient.createDefaultObjectMapper();
 
     for (String name : document.webhooks.keySet()) {
       String example = document.webhookExamples.get(name);
-      WebhookEvent event = json.readValue(example, WebhookEvent.class);
-      JsonNode written = json.readTree(json.writeValueAsString(event));
+      WebhookEvent event = WebhooksTest.taken(example);
+      JsonNode written = inItsEnvelope(json.readTree(json.writeValueAsString(event)));
 
       assertEquals(
           List.of(),
@@ -158,6 +187,16 @@ class ContractTest {
           name);
       assertEquals(name, event.getType());
     }
+  }
+
+  // An event answers the recipient whose turn it tells of itself, where the wire holds them in its
+  // envelope, so what is written is put back where the wire has it.
+  private static JsonNode inItsEnvelope(JsonNode written) {
+    JsonNode recipient = ((ObjectNode) written).remove("recipient_id");
+    if (recipient != null) {
+      ((ObjectNode) written.get("data")).set("recipient_id", recipient);
+    }
+    return written;
   }
 
   // Java writes a time with no more decimals than it needs, so each time written is held to the

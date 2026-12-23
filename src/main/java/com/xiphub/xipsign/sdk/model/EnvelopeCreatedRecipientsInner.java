@@ -25,7 +25,8 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
   EnvelopeCreatedRecipientsInner.JSON_PROPERTY_ORDER,
   EnvelopeCreatedRecipientsInner.JSON_PROPERTY_NAME,
   EnvelopeCreatedRecipientsInner.JSON_PROPERTY_EMAIL,
-  EnvelopeCreatedRecipientsInner.JSON_PROPERTY_ROLE
+  EnvelopeCreatedRecipientsInner.JSON_PROPERTY_ROLE,
+  EnvelopeCreatedRecipientsInner.JSON_PROPERTY_HOST_EMAIL
 })
 public class EnvelopeCreatedRecipientsInner {
   public static final String JSON_PROPERTY_ID = "id";
@@ -47,6 +48,10 @@ public class EnvelopeCreatedRecipientsInner {
   public static final String JSON_PROPERTY_ROLE = "role";
   @jakarta.annotation.Nonnull
   private String role;
+
+  public static final String JSON_PROPERTY_HOST_EMAIL = "host_email";
+  @jakarta.annotation.Nullable
+  private String hostEmail;
 
   public EnvelopeCreatedRecipientsInner() { 
   }
@@ -155,6 +160,26 @@ public class EnvelopeCreatedRecipientsInner {
   }
 
 
+  public EnvelopeCreatedRecipientsInner hostEmail(@jakarta.annotation.Nullable String hostEmail) {
+    this.hostEmail = hostEmail;
+    return this;
+  }
+
+  @jakarta.annotation.Nullable
+  @JsonProperty(value = JSON_PROPERTY_HOST_EMAIL, required = false)
+  @JsonInclude(value = JsonInclude.Include.ALWAYS)
+  public String getHostEmail() {
+    return hostEmail;
+  }
+
+
+  @JsonProperty(value = JSON_PROPERTY_HOST_EMAIL, required = false)
+  @JsonInclude(value = JsonInclude.Include.ALWAYS)
+  public void setHostEmail(@jakarta.annotation.Nullable String hostEmail) {
+    this.hostEmail = hostEmail;
+  }
+
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -168,12 +193,13 @@ public class EnvelopeCreatedRecipientsInner {
         Objects.equals(this.order, envelopeCreatedRecipientsInner.order) &&
         Objects.equals(this.name, envelopeCreatedRecipientsInner.name) &&
         Objects.equals(this.email, envelopeCreatedRecipientsInner.email) &&
-        Objects.equals(this.role, envelopeCreatedRecipientsInner.role);
+        Objects.equals(this.role, envelopeCreatedRecipientsInner.role) &&
+        Objects.equals(this.hostEmail, envelopeCreatedRecipientsInner.hostEmail);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(id, order, name, email, role);
+    return Objects.hash(id, order, name, email, role, hostEmail);
   }
 
   @Override
@@ -185,6 +211,7 @@ public class EnvelopeCreatedRecipientsInner {
     sb.append("    name: ").append(toIndentedString(name)).append("\n");
     sb.append("    email: ").append(toIndentedString(email)).append("\n");
     sb.append("    role: ").append(toIndentedString(role)).append("\n");
+    sb.append("    hostEmail: ").append(toIndentedString(hostEmail)).append("\n");
     sb.append("}");
     return sb.toString();
   }

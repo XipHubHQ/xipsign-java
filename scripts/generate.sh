@@ -59,8 +59,8 @@ generator generate -g java -i "$work/openapi.json" -o . -c openapi-generator.yam
 # Jackson reads a member left out as null, and takes null wherever a member is: each object a call's
 # answer, a refusal or a webhook's event holds is held by JsonTypes to what scripts/sdk-document.jq
 # marks over each class the generator makes of an object schema, the members it requires, those
-# that take no null and the lists whose items take none. The marks are read into Members.java, each
-# by its class, and cut. Each model but AbstractOpenApiSchema holds one mark, over its class, or the
+# that take no null, the lists whose items take none and, for an object that is one of several
+# kinds, each kind's members. The marks are read into Members.java, each by its class, and cut. Each model but AbstractOpenApiSchema holds one mark, over its class, or the
 # run stops here.
 grep -E "^$sources/model/[A-Za-z0-9_]+[.]java\$" .openapi-generator/FILES > "$work/models"
 mkdir "$work/models.out"
@@ -72,6 +72,18 @@ if ! awk -v out="$work/models.out" -v entries="$work/members" '
         text = text (i > 1 ? ", " : "") "\"" part[i] "\""
       }
       return "Set.of(" text ")"
+    }
+    function kinds(list,    kind, count, i, pair, text) {
+      if (list == "") {
+        return "Map.of()"
+      }
+      count = split(list, kind, ";")
+      text = ""
+      for (i = 1; i <= count; i++) {
+        split(kind[i], pair, ":")
+        text = text (i > 1 ? ", " : "") "\"" pair[1] "\", " names(pair[2])
+      }
+      return "Map.of(" text ")"
     }
     FNR == 1 {
       if (mark != "") {
@@ -87,7 +99,7 @@ if ! awk -v out="$work/models.out" -v entries="$work/members" '
       file[name] = 1
     }
     /^\/\/xipsign-members[|]/ {
-      if (mark != "" || name in marked || split($0, part, "[|]") != 4) {
+      if (mark != "" || name in marked || split($0, part, "[|]") != 5) {
         failed = 1
       }
       mark = $0
@@ -104,7 +116,8 @@ if ! awk -v out="$work/models.out" -v entries="$work/members" '
         "              new Members(\n" \
         "                  " names(part[2]) ",\n" \
         "                  " names(part[3]) ",\n" \
-        "                  " names(part[4]) "))"
+        "                  " names(part[4]) ",\n" \
+        "                  " kinds(part[5]) "))"
       mark = ""
     }
     { print > (out "/" number) }
@@ -139,19 +152,24 @@ done < "$work/models"
 # that can't be read, an empty one or null too, is thrown as an error that quotes nothing. And an
 # answer's bytes became text by the machine's own character set, where the API writes UTF-8: each
 # call's, and the error's for an answer that wasn't a success, are read as UTF-8. Every call of the
-# generated document answers JSON, so each takes all three, and the error and the import one each.
+# generated document answers JSON or, where it has nothing to answer, a 204: one that answers JSON
+# takes all three, one with nothing to answer takes a 204 alone for success, since any other answer,
+# such as a gateway's page at 200, isn't the API's, and the error and the import go in once each.
 # A call's id goes into its path: one that is empty, . or .., as the path would hold it, names
 # another path, the list or the root, so the call refuses it, as it refuses a null one, in the
 # SDK's words. The generator's other checks of a required parameter, of a header or a body, go,
 # since the API answers a missing one itself. Or the run stops here.
 calls=$(jq '[.paths[][] | objects | select(has("operationId"))] | length' "$work/openapi.json")
+voids=$(jq '[.paths[][] | objects | select(has("operationId"))
+  | select([.responses | to_entries[] | select(.key | startswith("2")) | .value | has("content")] | any | not)] | length' \
+  "$work/openapi.json")
 parameters='. as $document | .paths[][] | objects | . as $operation | .parameters[]?
   | if has("$ref") then ."$ref" as $ref | $document | getpath($ref | ltrimstr("#/") | split("/")) else . end
   | {operation: $operation.operationId, in, name, required}'
 ids=$(jq -r "$parameters"' | select(.in == "path") | "\(.operation) \(.name)"' "$work/openapi.json")
 required=$(jq "[$parameters | select(.required == true)] | length" "$work/openapi.json")
 required=$((required + $(jq '[.paths[][] | objects | select(.requestBody.required == true)] | length' "$work/openapi.json")))
-if ! awk -v calls="$calls" -v ids="$ids" -v required="$required" '
+if ! awk -v calls="$calls" -v voids="$voids" -v ids="$ids" -v required="$required" '
     BEGIN {
       count = split(ids, pairs, "\n")
       for (i = 1; i <= count; i++) {
@@ -237,12 +255,29 @@ if ! awk -v calls="$calls" -v ids="$ids" -v required="$required" '
       quiet++
       next
     }
+    /^        return new ApiResponse<>\($/ {
+      getline status
+      getline headers
+      getline value
+      if (value == "            null") {
+        print "        if (localVarResponse.statusCode() != 204) {"
+        print "          throw new ApiException("
+        print "              localVarResponse.statusCode(), \"The answer couldn\047t be read.\");"
+        print "        }"
+        empty++
+      }
+      print
+      print status
+      print headers
+      print value
+      next
+    }
     { print }
     END {
-      printf "calls %d: held %d, decoded %d, quiet %d, error %d, import %d, ids %d of %d, checks cut %d of %d\n",
-             calls, held, decoded, quiet, thrown, imports, guarded, paths, cut, required - paths > "/dev/stderr"
-      exit !(calls > 0 && held == calls && decoded == calls && quiet == calls && thrown == 1 && imports == 1 &&
-             paths > 0 && guarded == paths && cut == required - paths)
+      printf "calls %d: held %d, decoded %d, quiet %d, empty %d of %d, error %d, import %d, ids %d of %d, checks cut %d of %d\n",
+             calls, held, decoded, quiet, empty, voids, thrown, imports, guarded, paths, cut, required - paths > "/dev/stderr"
+      exit !(calls > 0 && held == calls && decoded == calls - voids && quiet == calls - voids && empty == voids &&
+             thrown == 1 && imports == 1 && paths > 0 && guarded == paths && cut == required - paths)
     }
   ' "$sources/api/XipSignApi.java" > "$work/XipSignApi.java"; then
   echo "openapi-generator wrote XipSignApi another way: see how each call should be sent, checked and read." >&2
@@ -259,12 +294,12 @@ replace() {
         next
       }
       at {
-        if ($0 != want[++at]) exit 1
+        if ($0 != want[++at]) { failed = 1; exit }
         if (at == lines) { print ENVIRON["OWN"]; replaced++; at = 0 }
         next
       }
       { print }
-      END { exit replaced != 1 }
+      END { exit failed || replaced != 1 }
     ' "$1" > "$work/replaced"; then
     echo "openapi-generator wrote $1 another way: see how to $4." >&2
     exit 1
@@ -459,17 +494,54 @@ while IFS= read -r file; do
   cat "$work/comments/$number" > "$file"
 done < "$work/java"
 
+# What a signing request shows as filled in keeps the members its kind doesn't name, as they came,
+# which JsonTypes reads into it: a kind added later is handed on whole. It is the one model that
+# holds members beyond its own, and no call sends it. Or the run stops here.
+filled="$sources/model/SigningRequestFilledInnerValue.java"
+replace "$filled" \
+'public class SigningRequestFilledInnerValue {' \
+'public class SigningRequestFilledInnerValue {
+  private final java.util.Map<String, Object> additionalProperties = new java.util.LinkedHashMap<>();
+
+  /** The members the kind of value does not name, as they came. */
+  @com.fasterxml.jackson.annotation.JsonAnyGetter
+  public java.util.Map<String, Object> getAdditionalProperties() {
+    return additionalProperties;
+  }
+
+  /** Keeps a member the kind of value does not name. */
+  public void putAdditionalProperty(String name, Object value) {
+    additionalProperties.put(name, value);
+  }
+' \
+  "keep the members a filled value's kind doesn't name"
+replace "$filled" \
+'    return Objects.equals(this.kind, signingRequestFilledInnerValue.kind) &&' \
+'    return Objects.equals(this.additionalProperties, signingRequestFilledInnerValue.additionalProperties) &&
+        Objects.equals(this.kind, signingRequestFilledInnerValue.kind) &&' \
+  "compare the members a filled value's kind doesn't name"
+replace "$filled" \
+'    return Objects.hash(kind, text, day, checked, name, markSha256, signer);' \
+'    return Objects.hash(kind, text, day, checked, name, markSha256, signer, additionalProperties);' \
+  "hash the members a filled value's kind doesn't name"
+replace "$filled" \
+'    sb.append("}");' \
+'    sb.append("    additionalProperties: ").append(toIndentedString(additionalProperties)).append("\n");
+    sb.append("}");' \
+  "print the members a filled value's kind doesn't name"
+
 # A member an answer gains within its version is read and dropped, since ApiClient's reader doesn't
-# refuse one it doesn't know, and no model holds members beyond its own, which the API refuses in a
-# request.
+# refuse one it doesn't know, and no model but the filled value above holds members beyond its own,
+# which the API refuses in a request.
 if ! grep -q -x -F '    mapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);' "$sources/ApiClient.java" ||
-  grep -rn -E 'JsonAny(Getter|Setter)' src/main/java; then
+  grep -rn -E 'JsonAny(Getter|Setter)' src/main/java | grep -v "^$filled:"; then
   echo "openapi-generator reads or writes a member a model doesn't name another way: see how the SDK should." >&2
   exit 1
 fi
 
-# An address an answer holds prints as *, as scripts/sdk-document.jq marks it.
-for member in SealedCopyDownload:url SigningSession:embedUrl DraftCreated:prepareUrl; do
+# A credential an answer holds prints as *, as scripts/sdk-document.jq marks it.
+for member in SealedCopyDownload:url SigningSession:embedUrl DraftCreated:prepareUrl \
+  SigningRequestDocumentsInnerLink:url WebhookCreated:secret; do
   model=${member%%:*}
   if ! grep -q -F "sb.append(\"    ${member#*:}: \").append(\"*\")" "$sources/model/$model.java"; then
     echo "openapi-generator prints $model's ${member#*:}: see how to keep it from being printed." >&2
@@ -509,8 +581,9 @@ import java.util.Set;
 
 /**
  * What each object of the API's document holds, by the class the SDK reads it into: the members its
- * schema requires, those whose schema takes no null, and the lists whose items take none, each by
- * its name in JSON. JsonTypes holds each object it reads to them.
+ * schema requires, those whose schema takes no null, the lists whose items take none and, for an
+ * object that is one of several kinds, each kind's members, each by its name in JSON. JsonTypes
+ * holds each object it reads to them.
  */
 final class Members {
 
@@ -523,11 +596,17 @@ EOF
   final Set<String> required;
   final Set<String> nonNull;
   final Set<String> nonNullItems;
+  final Map<String, Set<String>> kinds;
 
-  private Members(Set<String> required, Set<String> nonNull, Set<String> nonNullItems) {
+  private Members(
+      Set<String> required,
+      Set<String> nonNull,
+      Set<String> nonNullItems,
+      Map<String, Set<String>> kinds) {
     this.required = required;
     this.nonNull = nonNull;
     this.nonNullItems = nonNullItems;
+    this.kinds = kinds;
   }
 
   /** What an object read into type holds, or null for a type the document makes no object of. */

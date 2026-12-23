@@ -17,10 +17,11 @@ import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
- * Calls XipSign's API. Each request to the API carries the key as {@code Authorization}, and
- * {@code Xip-Version} with the version of the document. A call that makes something takes the
- * caller's {@code Idempotency-Key}; the client makes up none. Unless the builder is told another
- * time, a call waits up to 90 seconds.
+ * Calls XipSign's API. The client takes one credential, your API key or the access token of an app
+ * a person connected to their organization, which the calls for connected apps take. Each request
+ * to the API carries it as {@code Authorization}, and {@code Xip-Version} with the version of the
+ * document. A call that makes something takes the caller's {@code Idempotency-Key}; the client
+ * makes up none. Unless the builder is told another time, a call waits up to 120 seconds.
  *
  * <pre>{@code
  * XipSign client = new XipSign(System.getenv("XIPSIGN_KEY"));
@@ -32,9 +33,9 @@ public final class XipSign extends XipSignApi {
   public static final String API_VERSION = ApiVersion.API_VERSION;
 
   /**
-   * A client that calls https://api.xipsign.com, where a call waits up to 90 seconds.
+   * A client that calls https://api.xipsign.com, where a call waits up to 120 seconds.
    *
-   * @param apiKey your API key
+   * @param apiKey your API key, or a connected app's access token
    * @throws IllegalArgumentException when no key a request can carry is given
    */
   public XipSign(String apiKey) {
@@ -46,9 +47,9 @@ public final class XipSign extends XipSignApi {
   }
 
   /**
-   * Starts a client that needs more than your API key.
+   * Starts a client that needs more than your API key or access token.
    *
-   * @param apiKey your API key
+   * @param apiKey your API key, or a connected app's access token
    * @return a builder whose {@link Builder#build()} makes the client
    * @throws IllegalArgumentException when no key a request can carry is given
    */
@@ -203,7 +204,7 @@ public final class XipSign extends XipSignApi {
     }
 
     /**
-     * Sets how long a call waits for its answer: 90 seconds unless you say.
+     * Sets how long a call waits for its answer: 120 seconds unless you say.
      *
      * @param timeout the longest wait
      * @return this builder

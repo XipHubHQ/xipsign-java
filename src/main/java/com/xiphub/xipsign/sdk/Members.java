@@ -7,8 +7,9 @@ import java.util.Set;
 
 /**
  * What each object of the API's document holds, by the class the SDK reads it into: the members its
- * schema requires, those whose schema takes no null, and the lists whose items take none, each by
- * its name in JSON. JsonTypes holds each object it reads to them.
+ * schema requires, those whose schema takes no null, the lists whose items take none and, for an
+ * object that is one of several kinds, each kind's members, each by its name in JSON. JsonTypes
+ * holds each object it reads to them.
  */
 final class Members {
 
@@ -19,184 +20,380 @@ final class Members {
               new Members(
                   Set.of("error"),
                   Set.of("error"),
-                  Set.of())),
+                  Set.of(),
+                  Map.of())),
           Map.entry(
               com.xiphub.xipsign.sdk.model.ApiErrorObject.class,
               new Members(
                   Set.of("code", "message", "request_id"),
                   Set.of("code", "message", "request_id", "valid_versions"),
-                  Set.of("valid_versions"))),
+                  Set.of("valid_versions"),
+                  Map.of())),
+          Map.entry(
+              com.xiphub.xipsign.sdk.model.Connection.class,
+              new Members(
+                  Set.of("organization"),
+                  Set.of("organization"),
+                  Set.of(),
+                  Map.of())),
+          Map.entry(
+              com.xiphub.xipsign.sdk.model.ConnectionOrganization.class,
+              new Members(
+                  Set.of("name"),
+                  Set.of("name"),
+                  Set.of(),
+                  Map.of())),
           Map.entry(
               com.xiphub.xipsign.sdk.model.ConvertDocument.class,
               new Members(
                   Set.of("name", "content_base64"),
                   Set.of("name", "content_base64"),
-                  Set.of())),
+                  Set.of(),
+                  Map.of())),
           Map.entry(
               com.xiphub.xipsign.sdk.model.ConvertedDocument.class,
               new Members(
                   Set.of("name", "content_type", "content_base64"),
                   Set.of("name", "content_type", "content_base64"),
-                  Set.of())),
+                  Set.of(),
+                  Map.of())),
           Map.entry(
               com.xiphub.xipsign.sdk.model.CreateDraft.class,
               new Members(
                   Set.of("sender_email", "documents"),
                   Set.of("sender_email", "documents"),
-                  Set.of("documents"))),
+                  Set.of("documents"),
+                  Map.of())),
           Map.entry(
               com.xiphub.xipsign.sdk.model.CreateDraftDocumentsInner.class,
               new Members(
                   Set.of("name", "url", "sha256", "origin"),
                   Set.of("name", "url", "sha256", "origin"),
-                  Set.of())),
+                  Set.of(),
+                  Map.of())),
           Map.entry(
               com.xiphub.xipsign.sdk.model.CreateEnvelope.class,
               new Members(
                   Set.of("title", "documents", "recipients", "expires_at"),
                   Set.of("title", "documents", "recipients", "routing", "fields", "expires_at"),
-                  Set.of("documents", "recipients", "fields"))),
+                  Set.of("documents", "recipients", "fields"),
+                  Map.of())),
           Map.entry(
               com.xiphub.xipsign.sdk.model.CreateEnvelopeDocumentsInner.class,
               new Members(
                   Set.of("name", "content_type", "content_base64"),
                   Set.of("name", "content_type", "content_base64"),
-                  Set.of())),
+                  Set.of(),
+                  Map.of())),
           Map.entry(
               com.xiphub.xipsign.sdk.model.CreateEnvelopeFieldsInner.class,
               new Members(
                   Set.of("kind", "recipient", "document", "page", "x", "y", "width", "height"),
-                  Set.of("kind", "recipient", "document", "page", "x", "y", "width", "height"),
-                  Set.of())),
+                  Set.of("kind", "recipient", "document", "page", "x", "y", "width", "height", "shown_when", "label"),
+                  Set.of(),
+                  Map.of())),
+          Map.entry(
+              com.xiphub.xipsign.sdk.model.CreateEnvelopeFieldsInnerShownWhen.class,
+              new Members(
+                  Set.of("field", "checked"),
+                  Set.of("field", "checked"),
+                  Set.of(),
+                  Map.of())),
           Map.entry(
               com.xiphub.xipsign.sdk.model.CreateEnvelopeFromTemplate.class,
               new Members(
                   Set.of("title", "recipients", "expires_at"),
                   Set.of("title", "recipients", "expires_at"),
-                  Set.of("recipients"))),
+                  Set.of("recipients"),
+                  Map.of())),
           Map.entry(
               com.xiphub.xipsign.sdk.model.CreateEnvelopeFromTemplateRecipientsInner.class,
               new Members(
                   Set.of("name", "email"),
-                  Set.of("name", "email"),
-                  Set.of())),
+                  Set.of("name", "email", "host_email"),
+                  Set.of(),
+                  Map.of())),
           Map.entry(
               com.xiphub.xipsign.sdk.model.CreateEnvelopeRecipientsInner.class,
               new Members(
                   Set.of("name", "email"),
-                  Set.of("name", "email", "role"),
-                  Set.of())),
+                  Set.of("name", "email", "role", "host_email"),
+                  Set.of(),
+                  Map.of())),
           Map.entry(
               com.xiphub.xipsign.sdk.model.CreateSigningSession.class,
               new Members(
                   Set.of("recipient_id", "origin"),
                   Set.of("recipient_id", "origin"),
-                  Set.of())),
+                  Set.of(),
+                  Map.of())),
+          Map.entry(
+              com.xiphub.xipsign.sdk.model.CreateWebhook.class,
+              new Members(
+                  Set.of("url", "events"),
+                  Set.of("url", "events"),
+                  Set.of("events"),
+                  Map.of())),
           Map.entry(
               com.xiphub.xipsign.sdk.model.DraftCreated.class,
               new Members(
                   Set.of("id", "prepare_url", "expires_at"),
                   Set.of("id", "expires_at"),
-                  Set.of())),
+                  Set.of(),
+                  Map.of())),
           Map.entry(
               com.xiphub.xipsign.sdk.model.Envelope.class,
               new Members(
                   Set.of("id", "title", "status", "seal_failure", "sealed_copy", "routing", "created_at", "expires_at", "documents", "recipients"),
                   Set.of("id", "title", "status", "routing", "created_at", "expires_at", "documents", "recipients"),
-                  Set.of("documents", "recipients"))),
+                  Set.of("documents", "recipients"),
+                  Map.of())),
           Map.entry(
               com.xiphub.xipsign.sdk.model.EnvelopeCreated.class,
               new Members(
                   Set.of("id", "status", "routing", "expires_at", "documents", "recipients"),
                   Set.of("id", "status", "routing", "expires_at", "documents", "recipients"),
-                  Set.of("documents", "recipients"))),
+                  Set.of("documents", "recipients"),
+                  Map.of())),
           Map.entry(
               com.xiphub.xipsign.sdk.model.EnvelopeCreatedDocumentsInner.class,
               new Members(
                   Set.of("id", "name", "content_type", "size_bytes", "sha256"),
                   Set.of("id", "name", "content_type", "size_bytes", "sha256"),
-                  Set.of())),
+                  Set.of(),
+                  Map.of())),
           Map.entry(
               com.xiphub.xipsign.sdk.model.EnvelopeCreatedRecipientsInner.class,
               new Members(
+                  Set.of("id", "order", "name", "email", "role", "host_email"),
                   Set.of("id", "order", "name", "email", "role"),
-                  Set.of("id", "order", "name", "email", "role"),
-                  Set.of())),
+                  Set.of(),
+                  Map.of())),
           Map.entry(
               com.xiphub.xipsign.sdk.model.EnvelopeDocumentsInner.class,
               new Members(
                   Set.of("id", "name", "content_type", "size_bytes", "sha256"),
                   Set.of("id", "name", "content_type", "size_bytes", "sha256"),
-                  Set.of())),
+                  Set.of(),
+                  Map.of())),
           Map.entry(
               com.xiphub.xipsign.sdk.model.EnvelopePage.class,
               new Members(
                   Set.of("data", "has_more", "next_cursor", "previous_cursor"),
                   Set.of("data", "has_more"),
-                  Set.of("data"))),
+                  Set.of("data"),
+                  Map.of())),
           Map.entry(
               com.xiphub.xipsign.sdk.model.EnvelopePageDataInner.class,
               new Members(
                   Set.of("id", "title", "status", "recipients", "waiting_on", "declined_by", "updated_at", "state"),
                   Set.of("id", "title", "status", "recipients", "waiting_on", "updated_at", "state"),
-                  Set.of("recipients", "waiting_on"))),
+                  Set.of("recipients", "waiting_on"),
+                  Map.of())),
           Map.entry(
               com.xiphub.xipsign.sdk.model.EnvelopeRecipientsInner.class,
               new Members(
-                  Set.of("id", "order", "name", "email", "role", "status", "signed_at", "declined_at", "decline_reason"),
+                  Set.of("id", "order", "name", "email", "role", "host_email", "status", "signed_at", "approved_at", "declined_at", "decline_reason", "handed_off_at", "handed_off_to"),
                   Set.of("id", "order", "name", "email", "role", "status"),
-                  Set.of())),
+                  Set.of(),
+                  Map.of())),
           Map.entry(
               com.xiphub.xipsign.sdk.model.EnvelopeSealFailure.class,
               new Members(
                   Set.of("code", "failed_at"),
                   Set.of("code", "failed_at"),
-                  Set.of())),
+                  Set.of(),
+                  Map.of())),
           Map.entry(
               com.xiphub.xipsign.sdk.model.EnvelopeSealedCopy.class,
               new Members(
                   Set.of("size_bytes", "sha256", "sealed_at"),
                   Set.of("size_bytes", "sha256", "sealed_at"),
-                  Set.of())),
+                  Set.of(),
+                  Map.of())),
           Map.entry(
               com.xiphub.xipsign.sdk.model.EnvelopeVoided.class,
               new Members(
                   Set.of("id", "status", "voided_at"),
                   Set.of("id", "status", "voided_at"),
-                  Set.of())),
+                  Set.of(),
+                  Map.of())),
           Map.entry(
               com.xiphub.xipsign.sdk.model.SealedCopyDownload.class,
               new Members(
                   Set.of("size_bytes", "sha256", "sealed_at", "url", "expires_at"),
                   Set.of("size_bytes", "sha256", "sealed_at", "url", "expires_at"),
-                  Set.of())),
+                  Set.of(),
+                  Map.of())),
           Map.entry(
               com.xiphub.xipsign.sdk.model.SearchEnvelopes.class,
               new Members(
                   Set.of("q"),
                   Set.of("q", "state", "starting_after", "ending_before", "limit"),
-                  Set.of())),
+                  Set.of(),
+                  Map.of())),
+          Map.entry(
+              com.xiphub.xipsign.sdk.model.SignSigningRequest.class,
+              new Members(
+                  Set.of(),
+                  Set.of("fields", "time_zone", "instruction", "reference"),
+                  Set.of("fields"),
+                  Map.of())),
+          Map.entry(
+              com.xiphub.xipsign.sdk.model.SignSigningRequestFieldsInner.class,
+              new Members(
+                  Set.of("field"),
+                  Set.of("field", "text", "checked"),
+                  Set.of(),
+                  Map.of())),
+          Map.entry(
+              com.xiphub.xipsign.sdk.model.Signed.class,
+              new Members(
+                  Set.of("recipient_status", "envelope_status", "signed_at"),
+                  Set.of("recipient_status", "envelope_status", "signed_at"),
+                  Set.of(),
+                  Map.of())),
+          Map.entry(
+              com.xiphub.xipsign.sdk.model.SigningRequest.class,
+              new Members(
+                  Set.of("envelope", "sender", "recipient", "fields", "documents", "filled"),
+                  Set.of("envelope", "sender", "recipient", "fields", "documents", "filled"),
+                  Set.of("fields", "documents", "filled"),
+                  Map.of())),
+          Map.entry(
+              com.xiphub.xipsign.sdk.model.SigningRequestDocumentsInner.class,
+              new Members(
+                  Set.of("id", "name", "content_type", "size_bytes", "sha256", "link"),
+                  Set.of("id", "name", "content_type", "size_bytes", "sha256", "link"),
+                  Set.of(),
+                  Map.of())),
+          Map.entry(
+              com.xiphub.xipsign.sdk.model.SigningRequestDocumentsInnerLink.class,
+              new Members(
+                  Set.of("url", "expires_at"),
+                  Set.of("url", "expires_at"),
+                  Set.of(),
+                  Map.of())),
+          Map.entry(
+              com.xiphub.xipsign.sdk.model.SigningRequestEnvelope.class,
+              new Members(
+                  Set.of("id", "title", "status", "expires_at"),
+                  Set.of("id", "title", "status", "expires_at"),
+                  Set.of(),
+                  Map.of())),
+          Map.entry(
+              com.xiphub.xipsign.sdk.model.SigningRequestFieldsInner.class,
+              new Members(
+                  Set.of("id", "kind", "document_id", "page", "x", "y", "width", "height", "text", "checked", "shown_when", "label", "attached", "max_bytes"),
+                  Set.of("id", "kind", "document_id", "page", "x", "y", "width", "height"),
+                  Set.of(),
+                  Map.of())),
+          Map.entry(
+              com.xiphub.xipsign.sdk.model.SigningRequestFieldsInnerAttached.class,
+              new Members(
+                  Set.of("sha256", "name", "pages"),
+                  Set.of("sha256", "name", "pages"),
+                  Set.of(),
+                  Map.of())),
+          Map.entry(
+              com.xiphub.xipsign.sdk.model.SigningRequestFieldsInnerShownWhen.class,
+              new Members(
+                  Set.of("field_id", "checked"),
+                  Set.of("field_id", "checked"),
+                  Set.of(),
+                  Map.of())),
+          Map.entry(
+              com.xiphub.xipsign.sdk.model.SigningRequestFilledInner.class,
+              new Members(
+                  Set.of("id", "kind", "document_id", "page", "x", "y", "width", "height", "value"),
+                  Set.of("id", "kind", "document_id", "page", "x", "y", "width", "height", "value"),
+                  Set.of(),
+                  Map.of())),
+          Map.entry(
+              com.xiphub.xipsign.sdk.model.SigningRequestFilledInnerValue.class,
+              new Members(
+                  Set.of("kind"),
+                  Set.of("kind", "text", "day", "checked", "name", "mark_sha256", "signer"),
+                  Set.of(),
+                  Map.of("text", Set.of("text"), "day", Set.of("day"), "checkbox", Set.of("checked"), "file", Set.of("name"), "mark", Set.of("mark_sha256", "signer")))),
+          Map.entry(
+              com.xiphub.xipsign.sdk.model.SigningRequestFilledInnerValueSigner.class,
+              new Members(
+                  Set.of("name"),
+                  Set.of("name"),
+                  Set.of(),
+                  Map.of())),
+          Map.entry(
+              com.xiphub.xipsign.sdk.model.SigningRequestPage.class,
+              new Members(
+                  Set.of("data", "has_more", "next_cursor", "previous_cursor"),
+                  Set.of("data", "has_more"),
+                  Set.of("data"),
+                  Map.of())),
+          Map.entry(
+              com.xiphub.xipsign.sdk.model.SigningRequestPageDataInner.class,
+              new Members(
+                  Set.of("id", "title", "sender", "expires_at"),
+                  Set.of("id", "title", "sender", "expires_at"),
+                  Set.of(),
+                  Map.of())),
+          Map.entry(
+              com.xiphub.xipsign.sdk.model.SigningRequestPageDataInnerSender.class,
+              new Members(
+                  Set.of("name"),
+                  Set.of("name"),
+                  Set.of(),
+                  Map.of())),
+          Map.entry(
+              com.xiphub.xipsign.sdk.model.SigningRequestRecipient.class,
+              new Members(
+                  Set.of("id", "order", "name", "email", "role", "status"),
+                  Set.of("id", "order", "name", "email", "role", "status"),
+                  Set.of(),
+                  Map.of())),
+          Map.entry(
+              com.xiphub.xipsign.sdk.model.SigningRequestSender.class,
+              new Members(
+                  Set.of("name"),
+                  Set.of("name"),
+                  Set.of(),
+                  Map.of())),
           Map.entry(
               com.xiphub.xipsign.sdk.model.SigningSession.class,
               new Members(
                   Set.of("id", "envelope_id", "recipient_id", "origin", "embed_url", "expires_at"),
                   Set.of("id", "envelope_id", "recipient_id", "origin", "expires_at"),
-                  Set.of())),
+                  Set.of(),
+                  Map.of())),
+          Map.entry(
+              com.xiphub.xipsign.sdk.model.WebhookCreated.class,
+              new Members(
+                  Set.of("id", "url", "events", "created_at", "secret"),
+                  Set.of("id", "url", "events", "created_at"),
+                  Set.of("events"),
+                  Map.of())),
           Map.entry(
               com.xiphub.xipsign.sdk.model.WebhookEvent.class,
               new Members(
                   Set.of("id", "type", "api_version", "created_at", "data"),
                   Set.of("id", "type", "api_version", "created_at", "data"),
-                  Set.of())));
+                  Set.of(),
+                  Map.of())));
 
   final Set<String> required;
   final Set<String> nonNull;
   final Set<String> nonNullItems;
+  final Map<String, Set<String>> kinds;
 
-  private Members(Set<String> required, Set<String> nonNull, Set<String> nonNullItems) {
+  private Members(
+      Set<String> required,
+      Set<String> nonNull,
+      Set<String> nonNullItems,
+      Map<String, Set<String>> kinds) {
     this.required = required;
     this.nonNull = nonNull;
     this.nonNullItems = nonNullItems;
+    this.kinds = kinds;
   }
 
   /** What an object read into type holds, or null for a type the document makes no object of. */

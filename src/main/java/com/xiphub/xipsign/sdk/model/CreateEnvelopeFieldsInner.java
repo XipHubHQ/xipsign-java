@@ -16,6 +16,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 import com.fasterxml.jackson.annotation.JsonValue;
+import com.xiphub.xipsign.sdk.model.CreateEnvelopeFieldsInnerShownWhen;
 import java.util.Arrays;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
@@ -29,7 +30,9 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
   CreateEnvelopeFieldsInner.JSON_PROPERTY_Y,
   CreateEnvelopeFieldsInner.JSON_PROPERTY_WIDTH,
   CreateEnvelopeFieldsInner.JSON_PROPERTY_HEIGHT,
-  CreateEnvelopeFieldsInner.JSON_PROPERTY_VALUE
+  CreateEnvelopeFieldsInner.JSON_PROPERTY_SHOWN_WHEN,
+  CreateEnvelopeFieldsInner.JSON_PROPERTY_VALUE,
+  CreateEnvelopeFieldsInner.JSON_PROPERTY_LABEL
 })
 public class CreateEnvelopeFieldsInner {
   public static final String JSON_PROPERTY_KIND = "kind";
@@ -64,9 +67,17 @@ public class CreateEnvelopeFieldsInner {
   @jakarta.annotation.Nonnull
   private Long height;
 
+  public static final String JSON_PROPERTY_SHOWN_WHEN = "shown_when";
+  @jakarta.annotation.Nullable
+  private CreateEnvelopeFieldsInnerShownWhen shownWhen;
+
   public static final String JSON_PROPERTY_VALUE = "value";
   @jakarta.annotation.Nullable
   private Object value = null;
+
+  public static final String JSON_PROPERTY_LABEL = "label";
+  @jakarta.annotation.Nullable
+  private String label;
 
   public CreateEnvelopeFieldsInner() { 
   }
@@ -259,6 +270,26 @@ public class CreateEnvelopeFieldsInner {
   }
 
 
+  public CreateEnvelopeFieldsInner shownWhen(@jakarta.annotation.Nullable CreateEnvelopeFieldsInnerShownWhen shownWhen) {
+    this.shownWhen = shownWhen;
+    return this;
+  }
+
+  @jakarta.annotation.Nullable
+  @JsonProperty(value = JSON_PROPERTY_SHOWN_WHEN, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public CreateEnvelopeFieldsInnerShownWhen getShownWhen() {
+    return shownWhen;
+  }
+
+
+  @JsonProperty(value = JSON_PROPERTY_SHOWN_WHEN, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public void setShownWhen(@jakarta.annotation.Nullable CreateEnvelopeFieldsInnerShownWhen shownWhen) {
+    this.shownWhen = shownWhen;
+  }
+
+
   public CreateEnvelopeFieldsInner value(@jakarta.annotation.Nullable Object value) {
     this.value = value;
     return this;
@@ -279,6 +310,26 @@ public class CreateEnvelopeFieldsInner {
   }
 
 
+  public CreateEnvelopeFieldsInner label(@jakarta.annotation.Nullable String label) {
+    this.label = label;
+    return this;
+  }
+
+  @jakarta.annotation.Nullable
+  @JsonProperty(value = JSON_PROPERTY_LABEL, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public String getLabel() {
+    return label;
+  }
+
+
+  @JsonProperty(value = JSON_PROPERTY_LABEL, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public void setLabel(@jakarta.annotation.Nullable String label) {
+    this.label = label;
+  }
+
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -296,12 +347,14 @@ public class CreateEnvelopeFieldsInner {
         Objects.equals(this.y, createEnvelopeFieldsInner.y) &&
         Objects.equals(this.width, createEnvelopeFieldsInner.width) &&
         Objects.equals(this.height, createEnvelopeFieldsInner.height) &&
-        Objects.equals(this.value, createEnvelopeFieldsInner.value);
+        Objects.equals(this.shownWhen, createEnvelopeFieldsInner.shownWhen) &&
+        Objects.equals(this.value, createEnvelopeFieldsInner.value) &&
+        Objects.equals(this.label, createEnvelopeFieldsInner.label);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(kind, recipient, document, page, x, y, width, height, value);
+    return Objects.hash(kind, recipient, document, page, x, y, width, height, shownWhen, value, label);
   }
 
   @Override
@@ -316,7 +369,9 @@ public class CreateEnvelopeFieldsInner {
     sb.append("    y: ").append(toIndentedString(y)).append("\n");
     sb.append("    width: ").append(toIndentedString(width)).append("\n");
     sb.append("    height: ").append(toIndentedString(height)).append("\n");
+    sb.append("    shownWhen: ").append(toIndentedString(shownWhen)).append("\n");
     sb.append("    value: ").append(toIndentedString(value)).append("\n");
+    sb.append("    label: ").append(toIndentedString(label)).append("\n");
     sb.append("}");
     return sb.toString();
   }
