@@ -20,7 +20,7 @@ final class Messages {
   static String apiKeyMissing(String call) {
     return "XipSign needs your API key or access token: "
         + call
-        + ". Make an API key at "
+        + ". Make a key at "
         + Defaults.API_KEYS_URL
         + ".";
   }
