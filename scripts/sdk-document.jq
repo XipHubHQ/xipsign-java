@@ -238,8 +238,9 @@ def named($document): . as $ref | $document | getpath($ref | ltrimstr("#/") | sp
 # A value of a set, or a const, is read and sent as the string it is: an answer may gain a value
 # within its version, which the SDK reads rather than refuses, and the API checks what a request
 # sends. A member an answer gains is read and dropped by ApiClient's reader, as scripts/generate.sh
-# checks, so each schema stays closed as written: opened, the answered ones lead the generator to
-# give each sent model a map of members beyond its own, which the API refuses.
+# checks, but for one of a filled value, which its class keeps, so each schema stays closed as
+# written: opened, the answered ones lead the generator to give each sent model a map of members
+# beyond its own, which the API refuses.
 | if [.components.schemas | .. | objects | select((.enum? | type) == "array" or has("const")) | select(.type != "string")] != [] then
     error("an enum or a const under openapi.json's schemas isn't on a string: see how the SDK should read it before generating it")
   else . end

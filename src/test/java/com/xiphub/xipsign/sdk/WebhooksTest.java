@@ -416,4 +416,18 @@ class WebhooksTest {
     assertEquals("witness", event.getData().getRecipients().get(0).getRole());
     assertEquals("delegated", event.getData().getRecipients().get(0).getStatus());
   }
+
+  @Test
+  void anEventWithAnErrorCodeAddedLaterIsTaken() throws Exception {
+    ObjectNode body =
+        (ObjectNode) JSON.readTree(Contract.load().webhookExamples.get("envelope.completed"));
+    ((ObjectNode) body.at("/data"))
+        .putObject("seal_failure")
+        .put("code", "seal_moved")
+        .put("failed_at", "2026-12-10T21:12:16.000Z");
+
+    WebhookEvent event = taken(JSON.writeValueAsString(body));
+
+    assertEquals("seal_moved", event.getData().getSealFailure().getCode());
+  }
 }

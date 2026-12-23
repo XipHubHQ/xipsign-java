@@ -279,6 +279,18 @@ class ConnectedAppTest {
     assertTrue(webhook.toString().contains("secret: *"));
   }
 
+  @Test
+  void anEventTypeAddedLaterIsReadInAnAnswer() throws Exception {
+    ObjectNode body = (ObjectNode) JSON.readTree(exampleOf("createWebhook"));
+    body.putArray("events").add("recipient.viewed");
+
+    WebhookCreated webhook =
+        clientOf(StandIn.answering(201, JSON.writeValueAsString(body)))
+            .createWebhook("webhook-1", new CreateWebhook());
+
+    assertEquals(List.of("recipient.viewed"), webhook.getEvents());
+  }
+
   // The API answers 204, so a 200, as a gateway's own page answers, deleted nothing that the SDK
   // can tell of.
   @Test
