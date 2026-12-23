@@ -4,13 +4,12 @@
 # openapi-generator.yaml, and this script holds each call to its time whole, reads each answer as
 # UTF-8, takes a 204 alone where a call has nothing to answer, keeps the members a filled value's
 # kind doesn't name, keeps the reader's own error out of what a call throws, refuses an id that
-# would name
-# another path and an Authorization a call is given, leaves out the download no call uses, reads
-# each member only as its JSON type, with no setting a host makes for every mapper in its JVM,
-# writes the comments' characters back, cuts the generator's own words, as scripts/comments.awk
-# says, writes ApiVersion.java from the document's info.version and server, and writes
-# Members.java, what each object of the document holds, from the marks scripts/sdk-document.jq
-# leaves over the models.
+# would name another path and an Authorization a call is given, leaves out the download no call
+# uses, reads each member only as its JSON type, with no setting a host makes for every mapper in
+# its JVM, writes the comments' characters back, cuts the generator's own words, as
+# scripts/comments.awk says, writes ApiVersion.java from the document's info.version and server,
+# and writes Members.java, what each object of the document holds, from the marks
+# scripts/sdk-document.jq leaves over the models.
 # Nothing it writes is edited by hand. The SDK's own classes, XipSign.java, the webhook's check,
 # JsonTypes.java and api/WholeCall.java, are left as they are. The generator is
 # openapi-generator-cli on the PATH or, where OPENAPI_GENERATOR_JAR names one, that jar run by java.

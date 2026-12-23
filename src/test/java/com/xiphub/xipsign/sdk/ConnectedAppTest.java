@@ -213,7 +213,7 @@ class ConnectedAppTest {
   }
 
   @Test
-  void aSigningRequestIsSignedWithItsTextsItsTicksAndTheSignersWords() throws Exception {
+  void aSigningRequestIsSignedWithItsTextsItsTicksAndAReference() throws Exception {
     StandIn standIn = StandIn.answering(200, exampleOf("signSigningRequest"));
 
     Signed signed =
