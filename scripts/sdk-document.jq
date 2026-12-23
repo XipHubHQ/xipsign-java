@@ -63,11 +63,11 @@ def named($document): . as $ref | $document | getpath($ref | ltrimstr("#/") | sp
 
 # The webhooks are XipSign's requests to your server, which the generator would make into methods
 # that post an event to the API. Each carries an event, which the SDK reads as one WebhookEvent,
-# what Webhooks.verify answers. An event of an envelope is WebhookEvent as it is. An event of a
+# what XipSign.verifyWebhook answers. An event of an envelope is WebhookEvent as it is. An event of a
 # recipient's turn differs in its type, which is a string in every event read, and in its data,
 # which is the envelope with recipient_id, the recipient whose turn it tells of. The envelope is read
 # as Envelope, which holds no member beyond its own, so the event itself holds recipient_id, which
-# Webhooks.verify reads from the data. Every event's data is the envelope as Envelope has it, member
+# Webhooks.verifyAt reads from the data. Every event's data is the envelope as Envelope has it, member
 # for member, so the event names Envelope there: an event's envelope and a call's are one type. The
 # step refuses a webhook whose body is neither of the two.
 | "#/components/schemas/WebhookEvent" as $event
@@ -90,15 +90,17 @@ def named($document): . as $ref | $document | getpath($ref | ltrimstr("#/") | sp
 | .components.schemas.WebhookEvent.properties.data = {"$ref": "#/components/schemas/Envelope"}
 | .components.schemas.WebhookEvent.properties.recipient_id = {
     anyOf: [{type: "string"}, {type: "null"}],
-    description: "The recipient whose turn the event tells of: recipient.signed, recipient.approved and recipient.handed_off each carry one."
+    description: "The recipient whose turn the event tells of: recipient.signed, recipient.approved and recipient.handed_off each carry one, in their data. It is kept here, beside data, when the event is written out."
   }
 
-# Every answer is JSON or, where a call goes through with nothing to answer, a 204, and none is a
-# redirect: scripts/generate.sh reads nothing else as an answer.
+# Every answer is JSON or, where a call goes through with nothing to answer, a 204 and no success
+# with a body beside it, and none is a redirect: scripts/generate.sh reads nothing else as an
+# answer.
 | if [.paths[][] | objects | .responses[] | select(has("content")) | .content | keys[] | select(. != "application/json")] != []
     or [.paths[][] | objects | .responses | keys[] | select(startswith("3"))] != []
     or [.paths[][] | objects | .responses | to_entries[] | select((.key | startswith("2")) and (.value | has("content") | not) and .key != "204")] != []
-  then error("openapi.json answers a media type other than JSON, a success with no body that is no 204, or a redirect: see how the SDK should read it before generating it")
+    or [.paths[][] | objects | .responses | select(has("204") and any(to_entries[]; (.key | startswith("2")) and (.value | has("content"))))] != []
+  then error("openapi.json answers a media type other than JSON, a success with no body that is no 204, a 204 beside a success with a body, or a redirect: see how the SDK should read it before generating it")
   else . end
 
 # A date-time a call takes in its query would be written by Java's OffsetDateTime in a form of its

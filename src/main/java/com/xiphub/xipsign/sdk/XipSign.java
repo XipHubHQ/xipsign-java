@@ -118,8 +118,8 @@ public final class XipSign extends XipSignApi {
     return Webhooks.verifyAt(Instant.now(), body, headers, tolerance, secrets);
   }
 
-  // The one place the API key is kept: inside the function that puts it on a request. No field is
-  // declared for it. call is how the key was given, which the refusal names.
+  // The one place the API key or access token is kept: inside the function that puts it on a
+  // request. No field is declared for it. call is how it was given, which the refusal names.
   private static Consumer<HttpRequest.Builder> bearing(String apiKey, String call) {
     // A key is printable ASCII with no space, whole: the JDK's own refusal of a header would quote
     // the value, the key with it.
@@ -166,7 +166,7 @@ public final class XipSign extends XipSignApi {
     return uri;
   }
 
-  /** What a client takes beside your API key. */
+  /** What a client takes beside your API key or access token. */
   public static final class Builder {
 
     private final Consumer<HttpRequest.Builder> sign;

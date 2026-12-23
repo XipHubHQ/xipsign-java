@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.exc.MismatchedInputException;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.xiphub.xipsign.sdk.model.CreateWebhook;
 import com.xiphub.xipsign.sdk.model.SignSigningRequest;
@@ -174,6 +175,19 @@ class ConnectedAppTest {
   }
 
   @Test
+  void noFilledValueIsReadIntoOneAlreadyHeld() {
+    ObjectMapper mapper = new ObjectMapper(JsonTypes.factory());
+    JsonTypes.hold(mapper);
+
+    assertThrows(
+        MismatchedInputException.class,
+        () ->
+            mapper
+                .readerForUpdating(new SigningRequestFilledInnerValue())
+                .readValue("{\"kind\":\"text\"}"));
+  }
+
+  @Test
   void anAttachmentFieldAndAKindAddedLaterAreRead() throws Exception {
     ObjectNode request = (ObjectNode) JSON.readTree(exampleOf("getSigningRequest"));
     ObjectNode attachment = (ObjectNode) request.at("/fields/0");
@@ -212,7 +226,6 @@ class ConnectedAppTest {
                         new SignSigningRequestFieldsInner().field(ID).text("12 Alder Court"))
                     .addFieldsItem(new SignSigningRequestFieldsInner().field(ID).checked(false))
                     .timeZone("America/New_York")
-                    .instruction("Sign the closing agreement.")
                     .reference("closing-12"));
 
     JsonNode sent = JSON.readTree(StandIn.bodyOf(standIn.requests.get(0)));
@@ -221,11 +234,32 @@ class ConnectedAppTest {
     assertEquals(
         JSON.readTree("{\"field\":\"" + ID + "\",\"checked\":false}"), sent.at("/fields/1"));
     assertEquals("closing-12", sent.path("reference").textValue());
+    assertFalse(sent.has("instruction"));
     assertEquals(
         List.of(),
         Contract.load().readRequest(standIn.requests.get(0), XipSign.API_VERSION).refused);
     assertEquals("signed", signed.getRecipientStatus());
     assertEquals("sent", signed.getEnvelopeStatus());
+  }
+
+  @Test
+  void aSigningRequestCanBeSignedOnTheSignersWordsInPlaceOfAReference() throws Exception {
+    StandIn standIn = StandIn.answering(200, exampleOf("signSigningRequest"));
+
+    clientOf(standIn)
+        .signSigningRequest(
+            ID,
+            "sign-2",
+            new SignSigningRequest()
+                .timeZone("America/New_York")
+                .instruction("Sign the closing agreement."));
+
+    JsonNode sent = JSON.readTree(StandIn.bodyOf(standIn.requests.get(0)));
+    assertEquals("Sign the closing agreement.", sent.path("instruction").textValue());
+    assertFalse(sent.has("reference"));
+    assertEquals(
+        List.of(),
+        Contract.load().readRequest(standIn.requests.get(0), XipSign.API_VERSION).refused);
   }
 
   @Test

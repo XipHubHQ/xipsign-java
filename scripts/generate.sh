@@ -2,7 +2,9 @@
 # Makes the SDK from openapi.json, the API's document: scripts/sdk-document.jq writes the document
 # it is generated from, openapi-generator 7.17.0 generates the client from that with
 # openapi-generator.yaml, and this script holds each call to its time whole, reads each answer as
-# UTF-8, keeps the reader's own error out of what a call throws, refuses an id that would name
+# UTF-8, takes a 204 alone where a call has nothing to answer, keeps the members a filled value's
+# kind doesn't name, keeps the reader's own error out of what a call throws, refuses an id that
+# would name
 # another path and an Authorization a call is given, leaves out the download no call uses, reads
 # each member only as its JSON type, with no setting a host makes for every mapper in its JVM,
 # writes the comments' characters back, cuts the generator's own words, as scripts/comments.awk
@@ -60,8 +62,8 @@ generator generate -g java -i "$work/openapi.json" -o . -c openapi-generator.yam
 # answer, a refusal or a webhook's event holds is held by JsonTypes to what scripts/sdk-document.jq
 # marks over each class the generator makes of an object schema, the members it requires, those
 # that take no null, the lists whose items take none and, for an object that is one of several
-# kinds, each kind's members. The marks are read into Members.java, each by its class, and cut. Each model but AbstractOpenApiSchema holds one mark, over its class, or the
-# run stops here.
+# kinds, each kind's members. The marks are read into Members.java, each by its class, and cut.
+# Each model but AbstractOpenApiSchema holds one mark, over its class, or the run stops here.
 grep -E "^$sources/model/[A-Za-z0-9_]+[.]java\$" .openapi-generator/FILES > "$work/models"
 mkdir "$work/models.out"
 if ! awk -v out="$work/models.out" -v entries="$work/members" '

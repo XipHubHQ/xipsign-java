@@ -164,7 +164,7 @@ public class WebhookEvent {
   }
 
   /**
-   * The recipient whose turn the event tells of: recipient.signed, recipient.approved and recipient.handed_off each carry one.
+   * The recipient whose turn the event tells of: recipient.signed, recipient.approved and recipient.handed_off each carry one, in their data. It is kept here, beside data, when the event is written out.
    */
   @jakarta.annotation.Nullable
   @JsonProperty(value = JSON_PROPERTY_RECIPIENT_ID, required = false)

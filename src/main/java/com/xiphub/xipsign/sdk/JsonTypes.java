@@ -306,6 +306,13 @@ final class JsonTypes {
       return new KindedObject(reader, members);
     }
 
+    // No answer is read into an object already held, which would pass by the kind's members.
+    @Override
+    public Object deserialize(JsonParser parser, DeserializationContext context, Object into)
+        throws IOException {
+      throw refused(parser, handledType());
+    }
+
     @Override
     public Object deserialize(JsonParser parser, DeserializationContext context)
         throws IOException {
