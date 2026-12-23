@@ -291,6 +291,19 @@ class ConnectedAppTest {
     assertEquals(List.of("recipient.viewed"), webhook.getEvents());
   }
 
+  @Test
+  void aFieldKindAddedLaterIsReadInASigningRequest() throws Exception {
+    ObjectNode body = (ObjectNode) JSON.readTree(exampleOf("getSigningRequest"));
+    ((ObjectNode) body.at("/fields/0")).put("kind", "dropdown");
+    ((ObjectNode) body.at("/filled/0")).put("kind", "dropdown");
+
+    SigningRequest request =
+        clientOf(StandIn.answering(200, JSON.writeValueAsString(body))).getSigningRequest(ID);
+
+    assertEquals("dropdown", request.getFields().get(0).getKind());
+    assertEquals("dropdown", request.getFilled().get(0).getKind());
+  }
+
   // The API answers 204, so a 200, as a gateway's own page answers, deleted nothing that the SDK
   // can tell of.
   @Test
