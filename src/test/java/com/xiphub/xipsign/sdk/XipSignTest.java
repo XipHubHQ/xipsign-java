@@ -1,5 +1,6 @@
 package com.xiphub.xipsign.sdk;
 
+import static java.util.Map.entry;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -16,7 +17,9 @@ import com.xiphub.xipsign.sdk.model.CreateDraft;
 import com.xiphub.xipsign.sdk.model.CreateEnvelope;
 import com.xiphub.xipsign.sdk.model.CreateEnvelopeFromTemplate;
 import com.xiphub.xipsign.sdk.model.CreateSigningSession;
+import com.xiphub.xipsign.sdk.model.CreateWebhook;
 import com.xiphub.xipsign.sdk.model.SearchEnvelopes;
+import com.xiphub.xipsign.sdk.model.SignSigningRequest;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
@@ -85,7 +88,11 @@ class XipSignTest {
           "createEnvelopeFromTemplate",
               (client, id) ->
                   client.createEnvelopeFromTemplate(
-                      id, "template-1", new CreateEnvelopeFromTemplate()));
+                      id, "template-1", new CreateEnvelopeFromTemplate()),
+          "getSigningRequest", (client, id) -> client.getSigningRequest(id),
+          "signSigningRequest",
+              (client, id) -> client.signSigningRequest(id, "sign-1", new SignSigningRequest()),
+          "deleteWebhook", (client, id) -> client.deleteWebhook(id));
 
   // A call of each operation, given a map of headers of its own.
   private interface CallWithHeaders {
@@ -93,29 +100,50 @@ class XipSignTest {
   }
 
   private static final Map<String, CallWithHeaders> CALLS_WITH_HEADERS =
-      Map.of(
-          "convertDocument",
-              (client, headers) -> client.convertDocument(new ConvertDocument(), headers),
-          "createDraft",
-              (client, headers) -> client.createDraft("draft-1", new CreateDraft(), headers),
-          "createEnvelope",
+      Map.ofEntries(
+          entry(
+              "convertDocument",
+              (client, headers) -> client.convertDocument(new ConvertDocument(), headers)),
+          entry(
+              "createDraft",
+              (client, headers) -> client.createDraft("draft-1", new CreateDraft(), headers)),
+          entry(
+              "createEnvelope",
               (client, headers) ->
-                  client.createEnvelope("envelope-1", new CreateEnvelope(), headers),
-          "createEnvelopeFromTemplate",
+                  client.createEnvelope("envelope-1", new CreateEnvelope(), headers)),
+          entry(
+              "createEnvelopeFromTemplate",
               (client, headers) ->
                   client.createEnvelopeFromTemplate(
-                      ID, "template-1", new CreateEnvelopeFromTemplate(), headers),
-          "createSigningSession",
+                      ID, "template-1", new CreateEnvelopeFromTemplate(), headers)),
+          entry(
+              "createSigningSession",
               (client, headers) ->
                   client.createSigningSession(
-                      ID, "session-1", new CreateSigningSession(), headers),
-          "getEnvelope", (client, headers) -> client.getEnvelope(ID, headers),
-          "getSealedCopy", (client, headers) -> client.getSealedCopy(ID, headers),
-          "listEnvelopes",
-              (client, headers) -> client.listEnvelopes(null, null, null, null, headers),
-          "searchEnvelopes",
-              (client, headers) -> client.searchEnvelopes(new SearchEnvelopes(), headers),
-          "voidEnvelope", (client, headers) -> client.voidEnvelope(ID, "void-1", headers));
+                      ID, "session-1", new CreateSigningSession(), headers)),
+          entry("getEnvelope", (client, headers) -> client.getEnvelope(ID, headers)),
+          entry("getSealedCopy", (client, headers) -> client.getSealedCopy(ID, headers)),
+          entry(
+              "listEnvelopes",
+              (client, headers) -> client.listEnvelopes(null, null, null, null, headers)),
+          entry(
+              "searchEnvelopes",
+              (client, headers) -> client.searchEnvelopes(new SearchEnvelopes(), headers)),
+          entry("voidEnvelope", (client, headers) -> client.voidEnvelope(ID, "void-1", headers)),
+          entry("getConnection", (client, headers) -> client.getConnection(headers)),
+          entry(
+              "listSigningRequests",
+              (client, headers) -> client.listSigningRequests(null, null, null, headers)),
+          entry("getSigningRequest", (client, headers) -> client.getSigningRequest(ID, headers)),
+          entry(
+              "signSigningRequest",
+              (client, headers) ->
+                  client.signSigningRequest(ID, "sign-1", new SignSigningRequest(), headers)),
+          entry(
+              "createWebhook",
+              (client, headers) ->
+                  client.createWebhook("webhook-1", new CreateWebhook(), headers)),
+          entry("deleteWebhook", (client, headers) -> client.deleteWebhook(ID, headers)));
 
   private static XipSign clientOf(StandIn standIn) {
     return XipSign.builder(KEY).httpClient(standIn).build();
@@ -318,6 +346,8 @@ class XipSignTest {
     }
   }
 
+  // The API may take 115 seconds to answer a request whose file it turns into a PDF, and the
+  // default wait is longer.
   @Test
   void aCallWaitsAsLongAsTheDefaultUnlessToldAnotherTime() throws ApiException {
     StandIn usual = StandIn.answering(200, ENVELOPE);
@@ -326,7 +356,7 @@ class XipSignTest {
     clientOf(usual).getEnvelope(ID);
     XipSign.builder(KEY).timeout(Duration.ofSeconds(5)).httpClient(shorter).build().getEnvelope(ID);
 
-    assertEquals(Optional.of(Defaults.TIMEOUT), usual.requests.get(0).timeout());
+    assertEquals(Optional.of(Duration.ofSeconds(120)), usual.requests.get(0).timeout());
     assertEquals(Optional.of(Duration.ofSeconds(5)), shorter.requests.get(0).timeout());
   }
 

@@ -27,10 +27,14 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
   EnvelopeRecipientsInner.JSON_PROPERTY_NAME,
   EnvelopeRecipientsInner.JSON_PROPERTY_EMAIL,
   EnvelopeRecipientsInner.JSON_PROPERTY_ROLE,
+  EnvelopeRecipientsInner.JSON_PROPERTY_HOST_EMAIL,
   EnvelopeRecipientsInner.JSON_PROPERTY_STATUS,
   EnvelopeRecipientsInner.JSON_PROPERTY_SIGNED_AT,
+  EnvelopeRecipientsInner.JSON_PROPERTY_APPROVED_AT,
   EnvelopeRecipientsInner.JSON_PROPERTY_DECLINED_AT,
-  EnvelopeRecipientsInner.JSON_PROPERTY_DECLINE_REASON
+  EnvelopeRecipientsInner.JSON_PROPERTY_DECLINE_REASON,
+  EnvelopeRecipientsInner.JSON_PROPERTY_HANDED_OFF_AT,
+  EnvelopeRecipientsInner.JSON_PROPERTY_HANDED_OFF_TO
 })
 public class EnvelopeRecipientsInner {
   public static final String JSON_PROPERTY_ID = "id";
@@ -53,6 +57,10 @@ public class EnvelopeRecipientsInner {
   @jakarta.annotation.Nonnull
   private String role;
 
+  public static final String JSON_PROPERTY_HOST_EMAIL = "host_email";
+  @jakarta.annotation.Nullable
+  private String hostEmail;
+
   public static final String JSON_PROPERTY_STATUS = "status";
   @jakarta.annotation.Nonnull
   private String status;
@@ -61,6 +69,10 @@ public class EnvelopeRecipientsInner {
   @jakarta.annotation.Nullable
   private OffsetDateTime signedAt;
 
+  public static final String JSON_PROPERTY_APPROVED_AT = "approved_at";
+  @jakarta.annotation.Nullable
+  private OffsetDateTime approvedAt;
+
   public static final String JSON_PROPERTY_DECLINED_AT = "declined_at";
   @jakarta.annotation.Nullable
   private OffsetDateTime declinedAt;
@@ -68,6 +80,14 @@ public class EnvelopeRecipientsInner {
   public static final String JSON_PROPERTY_DECLINE_REASON = "decline_reason";
   @jakarta.annotation.Nullable
   private String declineReason;
+
+  public static final String JSON_PROPERTY_HANDED_OFF_AT = "handed_off_at";
+  @jakarta.annotation.Nullable
+  private OffsetDateTime handedOffAt;
+
+  public static final String JSON_PROPERTY_HANDED_OFF_TO = "handed_off_to";
+  @jakarta.annotation.Nullable
+  private String handedOffTo;
 
   public EnvelopeRecipientsInner() { 
   }
@@ -176,6 +196,26 @@ public class EnvelopeRecipientsInner {
   }
 
 
+  public EnvelopeRecipientsInner hostEmail(@jakarta.annotation.Nullable String hostEmail) {
+    this.hostEmail = hostEmail;
+    return this;
+  }
+
+  @jakarta.annotation.Nullable
+  @JsonProperty(value = JSON_PROPERTY_HOST_EMAIL, required = false)
+  @JsonInclude(value = JsonInclude.Include.ALWAYS)
+  public String getHostEmail() {
+    return hostEmail;
+  }
+
+
+  @JsonProperty(value = JSON_PROPERTY_HOST_EMAIL, required = false)
+  @JsonInclude(value = JsonInclude.Include.ALWAYS)
+  public void setHostEmail(@jakarta.annotation.Nullable String hostEmail) {
+    this.hostEmail = hostEmail;
+  }
+
+
   public EnvelopeRecipientsInner status(@jakarta.annotation.Nonnull String status) {
     this.status = status;
     return this;
@@ -213,6 +253,26 @@ public class EnvelopeRecipientsInner {
   @JsonInclude(value = JsonInclude.Include.ALWAYS)
   public void setSignedAt(@jakarta.annotation.Nullable OffsetDateTime signedAt) {
     this.signedAt = signedAt;
+  }
+
+
+  public EnvelopeRecipientsInner approvedAt(@jakarta.annotation.Nullable OffsetDateTime approvedAt) {
+    this.approvedAt = approvedAt;
+    return this;
+  }
+
+  @jakarta.annotation.Nullable
+  @JsonProperty(value = JSON_PROPERTY_APPROVED_AT, required = false)
+  @JsonInclude(value = JsonInclude.Include.ALWAYS)
+  public OffsetDateTime getApprovedAt() {
+    return approvedAt;
+  }
+
+
+  @JsonProperty(value = JSON_PROPERTY_APPROVED_AT, required = false)
+  @JsonInclude(value = JsonInclude.Include.ALWAYS)
+  public void setApprovedAt(@jakarta.annotation.Nullable OffsetDateTime approvedAt) {
+    this.approvedAt = approvedAt;
   }
 
 
@@ -256,6 +316,46 @@ public class EnvelopeRecipientsInner {
   }
 
 
+  public EnvelopeRecipientsInner handedOffAt(@jakarta.annotation.Nullable OffsetDateTime handedOffAt) {
+    this.handedOffAt = handedOffAt;
+    return this;
+  }
+
+  @jakarta.annotation.Nullable
+  @JsonProperty(value = JSON_PROPERTY_HANDED_OFF_AT, required = false)
+  @JsonInclude(value = JsonInclude.Include.ALWAYS)
+  public OffsetDateTime getHandedOffAt() {
+    return handedOffAt;
+  }
+
+
+  @JsonProperty(value = JSON_PROPERTY_HANDED_OFF_AT, required = false)
+  @JsonInclude(value = JsonInclude.Include.ALWAYS)
+  public void setHandedOffAt(@jakarta.annotation.Nullable OffsetDateTime handedOffAt) {
+    this.handedOffAt = handedOffAt;
+  }
+
+
+  public EnvelopeRecipientsInner handedOffTo(@jakarta.annotation.Nullable String handedOffTo) {
+    this.handedOffTo = handedOffTo;
+    return this;
+  }
+
+  @jakarta.annotation.Nullable
+  @JsonProperty(value = JSON_PROPERTY_HANDED_OFF_TO, required = false)
+  @JsonInclude(value = JsonInclude.Include.ALWAYS)
+  public String getHandedOffTo() {
+    return handedOffTo;
+  }
+
+
+  @JsonProperty(value = JSON_PROPERTY_HANDED_OFF_TO, required = false)
+  @JsonInclude(value = JsonInclude.Include.ALWAYS)
+  public void setHandedOffTo(@jakarta.annotation.Nullable String handedOffTo) {
+    this.handedOffTo = handedOffTo;
+  }
+
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -270,15 +370,19 @@ public class EnvelopeRecipientsInner {
         Objects.equals(this.name, envelopeRecipientsInner.name) &&
         Objects.equals(this.email, envelopeRecipientsInner.email) &&
         Objects.equals(this.role, envelopeRecipientsInner.role) &&
+        Objects.equals(this.hostEmail, envelopeRecipientsInner.hostEmail) &&
         Objects.equals(this.status, envelopeRecipientsInner.status) &&
         Objects.equals(this.signedAt, envelopeRecipientsInner.signedAt) &&
+        Objects.equals(this.approvedAt, envelopeRecipientsInner.approvedAt) &&
         Objects.equals(this.declinedAt, envelopeRecipientsInner.declinedAt) &&
-        Objects.equals(this.declineReason, envelopeRecipientsInner.declineReason);
+        Objects.equals(this.declineReason, envelopeRecipientsInner.declineReason) &&
+        Objects.equals(this.handedOffAt, envelopeRecipientsInner.handedOffAt) &&
+        Objects.equals(this.handedOffTo, envelopeRecipientsInner.handedOffTo);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(id, order, name, email, role, status, signedAt, declinedAt, declineReason);
+    return Objects.hash(id, order, name, email, role, hostEmail, status, signedAt, approvedAt, declinedAt, declineReason, handedOffAt, handedOffTo);
   }
 
   @Override
@@ -290,10 +394,14 @@ public class EnvelopeRecipientsInner {
     sb.append("    name: ").append(toIndentedString(name)).append("\n");
     sb.append("    email: ").append(toIndentedString(email)).append("\n");
     sb.append("    role: ").append(toIndentedString(role)).append("\n");
+    sb.append("    hostEmail: ").append(toIndentedString(hostEmail)).append("\n");
     sb.append("    status: ").append(toIndentedString(status)).append("\n");
     sb.append("    signedAt: ").append(toIndentedString(signedAt)).append("\n");
+    sb.append("    approvedAt: ").append(toIndentedString(approvedAt)).append("\n");
     sb.append("    declinedAt: ").append(toIndentedString(declinedAt)).append("\n");
     sb.append("    declineReason: ").append(toIndentedString(declineReason)).append("\n");
+    sb.append("    handedOffAt: ").append(toIndentedString(handedOffAt)).append("\n");
+    sb.append("    handedOffTo: ").append(toIndentedString(handedOffTo)).append("\n");
     sb.append("}");
     return sb.toString();
   }

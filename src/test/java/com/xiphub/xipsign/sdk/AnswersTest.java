@@ -19,6 +19,10 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.xiphub.xipsign.sdk.model.CreateDraft;
 import com.xiphub.xipsign.sdk.model.CreateEnvelope;
 import com.xiphub.xipsign.sdk.model.CreateEnvelopeFieldsInner;
+import com.xiphub.xipsign.sdk.model.CreateEnvelopeFieldsInnerShownWhen;
+import com.xiphub.xipsign.sdk.model.CreateEnvelopeFromTemplate;
+import com.xiphub.xipsign.sdk.model.CreateEnvelopeFromTemplateRecipientsInner;
+import com.xiphub.xipsign.sdk.model.CreateEnvelopeRecipientsInner;
 import com.xiphub.xipsign.sdk.model.CreateSigningSession;
 import com.xiphub.xipsign.sdk.model.DraftCreated;
 import com.xiphub.xipsign.sdk.model.Envelope;
@@ -43,7 +47,9 @@ import org.junit.jupiter.api.Test;
  * JSON type than the document's, a date-time not in RFC 3339's form, a member left out, a null
  * where the document takes none, an empty object or another call's answer makes an answer one that
  * can't be read, a date-time in each of RFC 3339's forms is read as the instant it names, and a
- * limit a host sets for every JSON factory in its JVM reaches no call.
+ * limit a host sets for every JSON factory in its JVM reaches no call. A recipient's roles and a
+ * host's address are sent and read, with fields shown only once a box is checked, and a role, a
+ * status or an error code added later is read as it came.
  */
 class AnswersTest {
 
@@ -53,7 +59,7 @@ class AnswersTest {
   private static final ObjectMapper JSON = new ObjectMapper();
 
   // An envelope waiting on its signer, as the API answers one: no seal tried or made, and the
-  // signer's signature, decline and reason all null.
+  // signer's host, signature, approval, decline, reason and hand-off all null.
   private static final String WAITING =
       "{\"id\":\"" + ID + "\",\"title\":\"Closing agreement, 12 Alder Court\","
           + "\"status\":\"sent\",\"seal_failure\":null,\"sealed_copy\":null,"
@@ -63,7 +69,8 @@ class AnswersTest {
           + "\"sha256\":\"" + HASH + "\"}],"
           + "\"recipients\":[{\"id\":\"" + ID + "\",\"order\":1,\"name\":\"Jordan Reyes\","
           + "\"email\":\"jordan.reyes@example.com\",\"role\":\"signer\",\"status\":\"opened\","
-          + "\"signed_at\":null,\"declined_at\":null,\"decline_reason\":null}]}";
+          + "\"host_email\":null,\"signed_at\":null,\"approved_at\":null,\"declined_at\":null,"
+          + "\"decline_reason\":null,\"handed_off_at\":null,\"handed_off_to\":null}]}";
 
   private static final String CREATED =
       "{\"id\":\"" + ID + "\",\"status\":\"sent\",\"routing\":\"in_order\","
@@ -511,5 +518,99 @@ class AnswersTest {
 
       assertEquals(form.getValue(), envelope.getCreatedAt().toInstant(), form.getKey());
     }
+  }
+
+  @Test
+  void theNewRolesAndFieldsAreSentAsTheDocumentTakesThem() throws Exception {
+    Contract document = Contract.load();
+    Contract.Operation create =
+        document.offered().stream()
+            .filter(operation -> operation.id.equals("createEnvelope"))
+            .findFirst()
+            .orElseThrow();
+    CreateEnvelope envelope =
+        ApiClient.createDefaultObjectMapper()
+            .readValue(create.requestExample, CreateEnvelope.class)
+            .addRecipientsItem(
+                new CreateEnvelopeRecipientsInner()
+                    .name("Sam Okafor")
+                    .email("sam.okafor@example.com")
+                    .role("approver"))
+            .addRecipientsItem(
+                new CreateEnvelopeRecipientsInner()
+                    .name("Lee Chen")
+                    .email("lee.chen@example.com")
+                    .hostEmail("maya@example.com"))
+            .addFieldsItem(field("checkbox"))
+            .addFieldsItem(
+                field("attachment")
+                    .label("Proof of funds")
+                    .shownWhen(new CreateEnvelopeFieldsInnerShownWhen().field(2L).checked(true)));
+    CreateEnvelopeFromTemplate fromTemplate =
+        new CreateEnvelopeFromTemplate()
+            .addRecipientsItem(
+                new CreateEnvelopeFromTemplateRecipientsInner()
+                    .name("Lee Chen")
+                    .email("lee.chen@example.com")
+                    .hostEmail("maya@example.com"));
+    StandIn standIn = StandIn.answering(201, CREATED);
+
+    clientOf(standIn).createEnvelope("create-1", envelope);
+    clientOf(standIn).createEnvelopeFromTemplate(ID, "template-1", fromTemplate);
+
+    JsonNode created = sent(standIn, 0);
+    assertEquals("approver", created.at("/recipients/1/role").textValue());
+    assertEquals("maya@example.com", created.at("/recipients/2/host_email").textValue());
+    assertEquals("attachment", created.at("/fields/2/kind").textValue());
+    assertEquals("Proof of funds", created.at("/fields/2/label").textValue());
+    assertEquals(2, created.at("/fields/2/shown_when/field").intValue());
+    assertTrue(created.at("/fields/2/shown_when/checked").booleanValue());
+    assertEquals("maya@example.com", sent(standIn, 1).at("/recipients/0/host_email").textValue());
+    assertEquals(
+        List.of(),
+        document.readRequest(standIn.requests.get(0), XipSign.API_VERSION).refused);
+  }
+
+  @Test
+  void anApproverAHostAndAHandOffAreRead() throws ApiException {
+    String body =
+        WAITING
+            .replace("\"role\":\"signer\"", "\"role\":\"approver\"")
+            .replace("\"status\":\"opened\"", "\"status\":\"handed_off\"")
+            .replace("\"host_email\":null", "\"host_email\":\"maya@example.com\"")
+            .replace("\"approved_at\":null", "\"approved_at\":\"" + AT + "\"")
+            .replace("\"handed_off_at\":null", "\"handed_off_at\":\"" + AT + "\"")
+            .replace("\"handed_off_to\":null", "\"handed_off_to\":\"" + ID + "\"");
+
+    EnvelopeRecipientsInner read =
+        clientOf(StandIn.answering(200, body)).getEnvelope(ID).getRecipients().get(0);
+
+    assertEquals("approver", read.getRole());
+    assertEquals("handed_off", read.getStatus());
+    assertEquals("maya@example.com", read.getHostEmail());
+    assertEquals(Instant.parse(AT), read.getApprovedAt().toInstant());
+    assertEquals(Instant.parse(AT), read.getHandedOffAt().toInstant());
+    assertEquals(ID, read.getHandedOffTo());
+  }
+
+  @Test
+  void aRoleARecipientsStatusAndAnErrorCodeAddedLaterAreRead() throws ApiException {
+    String body =
+        WAITING
+            .replace("\"role\":\"signer\"", "\"role\":\"witness\"")
+            .replace("\"status\":\"opened\"", "\"status\":\"delegated\"");
+    String refusal =
+        "{\"error\":{\"code\":\"recipient_moved\",\"message\":\"stand-in\","
+            + "\"request_id\":\"" + ID + "\"}}";
+
+    EnvelopeRecipientsInner read =
+        clientOf(StandIn.answering(200, body)).getEnvelope(ID).getRecipients().get(0);
+    ApiException thrown =
+        assertThrows(
+            ApiException.class, () -> clientOf(StandIn.answering(409, refusal)).getEnvelope(ID));
+
+    assertEquals("witness", read.getRole());
+    assertEquals("delegated", read.getStatus());
+    assertEquals("recipient_moved", XipSign.refusal(thrown).orElseThrow().getError().getCode());
   }
 }

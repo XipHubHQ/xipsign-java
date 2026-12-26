@@ -229,11 +229,14 @@ public final class StandIn implements HttpClient.Builder {
   private final class Answer implements HttpResponse<ByteArrayInputStream> {
 
     private final HttpRequest request;
-    private final String body;
+
+    // One stream for the whole answer, as the JDK's client gives it, so that a call reading it a
+    // byte at a time comes to its end.
+    private final ByteArrayInputStream body;
 
     private Answer(HttpRequest request, String body) {
       this.request = request;
-      this.body = body;
+      this.body = new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8));
     }
 
     @Override
@@ -243,7 +246,7 @@ public final class StandIn implements HttpClient.Builder {
 
     @Override
     public ByteArrayInputStream body() {
-      return new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8));
+      return body;
     }
 
     @Override

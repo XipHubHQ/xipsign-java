@@ -68,6 +68,8 @@ final class Contract {
     String requestExample = "";
     /** Whether an org's API key, a bearer token, is what it takes. */
     boolean takesKey;
+    /** Whether a connected app's access token, a bearer token, is what it takes. */
+    boolean takesToken;
 
     private final Map<String, JsonNode> parameters = new LinkedHashMap<>();
     private final List<String> names = new ArrayList<>();
@@ -115,12 +117,13 @@ final class Contract {
   }
 
   /**
-   * The operations the SDK offers: each one an org's API key can call, by the document's security.
+   * The operations the SDK offers: each one an org's API key or a connected app's access token can
+   * call, by the document's security.
    */
   List<Operation> offered() {
     List<Operation> offered = new ArrayList<>();
     for (Operation operation : operations) {
-      if (operation.takesKey) {
+      if (operation.takesKey || operation.takesToken) {
         offered.add(operation);
       }
     }
@@ -134,6 +137,7 @@ final class Contract {
     operation.id = entry.path("operationId").asText();
     JsonNode security = entry.has("security") ? entry.get("security") : raw.path("security");
     operation.takesKey = security.size() == 1 && security.get(0).has("bearerAuth");
+    operation.takesToken = security.size() == 1 && security.get(0).has("appToken");
     for (JsonNode owner : List.of(item, entry)) {
       for (JsonNode value : owner.path("parameters")) {
         JsonNode parameter = resolve(value);

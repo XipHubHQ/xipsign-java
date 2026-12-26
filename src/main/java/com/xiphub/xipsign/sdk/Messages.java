@@ -15,9 +15,13 @@ final class Messages {
 
   private Messages() {}
 
-  // The client's, where it is given no key a request can carry: call is how the key was given, new
-  // XipSign(apiKey) or XipSign.builder(apiKey).
+  // The client's, where it is given no key or token a request can carry: call is how it was given,
+  // new XipSign(apiKey) or XipSign.builder(apiKey).
   static String apiKeyMissing(String call) {
-    return "XipSign needs your API key: " + call + ". Make one at " + Defaults.API_KEYS_URL + ".";
+    return "XipSign needs your API key or access token: "
+        + call
+        + ". Make a key at "
+        + Defaults.API_KEYS_URL
+        + ".";
   }
 }

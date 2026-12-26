@@ -7,7 +7,7 @@ import java.time.Duration;
 final class Defaults {
 
   // How long a call waits for its answer, unless the builder is given its own.
-  static final Duration TIMEOUT = Duration.ofSeconds(90);
+  static final Duration TIMEOUT = Duration.ofSeconds(120);
 
   // How far a webhook's webhook-timestamp may be from now, either way, for verifyWebhook to take
   // it, unless it is given its own: Standard Webhooks' five minutes.

@@ -27,7 +27,8 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
   WebhookEvent.JSON_PROPERTY_TYPE,
   WebhookEvent.JSON_PROPERTY_API_VERSION,
   WebhookEvent.JSON_PROPERTY_CREATED_AT,
-  WebhookEvent.JSON_PROPERTY_DATA
+  WebhookEvent.JSON_PROPERTY_DATA,
+  WebhookEvent.JSON_PROPERTY_RECIPIENT_ID
 })
 public class WebhookEvent {
   public static final String JSON_PROPERTY_ID = "id";
@@ -49,6 +50,10 @@ public class WebhookEvent {
   public static final String JSON_PROPERTY_DATA = "data";
   @jakarta.annotation.Nonnull
   private Envelope data;
+
+  public static final String JSON_PROPERTY_RECIPIENT_ID = "recipient_id";
+  @jakarta.annotation.Nullable
+  private String recipientId;
 
   public WebhookEvent() { 
   }
@@ -153,6 +158,29 @@ public class WebhookEvent {
   }
 
 
+  public WebhookEvent recipientId(@jakarta.annotation.Nullable String recipientId) {
+    this.recipientId = recipientId;
+    return this;
+  }
+
+  /**
+   * The recipient whose turn the event tells of: recipient.signed, recipient.approved and recipient.handed_off each carry one, in their data. It is kept here, beside data, when the event is written out.
+   */
+  @jakarta.annotation.Nullable
+  @JsonProperty(value = JSON_PROPERTY_RECIPIENT_ID, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public String getRecipientId() {
+    return recipientId;
+  }
+
+
+  @JsonProperty(value = JSON_PROPERTY_RECIPIENT_ID, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public void setRecipientId(@jakarta.annotation.Nullable String recipientId) {
+    this.recipientId = recipientId;
+  }
+
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -166,12 +194,13 @@ public class WebhookEvent {
         Objects.equals(this.type, webhookEvent.type) &&
         Objects.equals(this.apiVersion, webhookEvent.apiVersion) &&
         Objects.equals(this.createdAt, webhookEvent.createdAt) &&
-        Objects.equals(this.data, webhookEvent.data);
+        Objects.equals(this.data, webhookEvent.data) &&
+        Objects.equals(this.recipientId, webhookEvent.recipientId);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(id, type, apiVersion, createdAt, data);
+    return Objects.hash(id, type, apiVersion, createdAt, data, recipientId);
   }
 
   @Override
@@ -183,6 +212,7 @@ public class WebhookEvent {
     sb.append("    apiVersion: ").append(toIndentedString(apiVersion)).append("\n");
     sb.append("    createdAt: ").append(toIndentedString(createdAt)).append("\n");
     sb.append("    data: ").append(toIndentedString(data)).append("\n");
+    sb.append("    recipientId: ").append(toIndentedString(recipientId)).append("\n");
     sb.append("}");
     return sb.toString();
   }

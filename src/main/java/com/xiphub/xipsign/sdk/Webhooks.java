@@ -1,5 +1,7 @@
 package com.xiphub.xipsign.sdk;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xiphub.xipsign.sdk.WebhookVerificationException.Reason;
 import com.xiphub.xipsign.sdk.model.WebhookEvent;
 import java.io.IOException;
@@ -83,7 +85,14 @@ final class Webhooks {
     }
     WebhookEvent event;
     try {
-      event = ApiClient.createDefaultObjectMapper().readValue(content, WebhookEvent.class);
+      ObjectMapper mapper = ApiClient.createDefaultObjectMapper();
+      event = mapper.readValue(content, WebhookEvent.class);
+      if (event != null) {
+        // An event of a recipient's turn carries that recipient's id in its data, which the event
+        // answers. An event of an envelope carries none there.
+        JsonNode recipient = mapper.readTree(content).path("data").path("recipient_id");
+        event.setRecipientId(recipient.textValue());
+      }
     } catch (IOException | RuntimeException unread) {
       throw new WebhookVerificationException(Reason.BODY_INVALID);
     }

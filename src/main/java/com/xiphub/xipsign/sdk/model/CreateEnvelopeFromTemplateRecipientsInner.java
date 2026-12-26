@@ -22,7 +22,8 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 @JsonPropertyOrder({
   CreateEnvelopeFromTemplateRecipientsInner.JSON_PROPERTY_NAME,
-  CreateEnvelopeFromTemplateRecipientsInner.JSON_PROPERTY_EMAIL
+  CreateEnvelopeFromTemplateRecipientsInner.JSON_PROPERTY_EMAIL,
+  CreateEnvelopeFromTemplateRecipientsInner.JSON_PROPERTY_HOST_EMAIL
 })
 public class CreateEnvelopeFromTemplateRecipientsInner {
   public static final String JSON_PROPERTY_NAME = "name";
@@ -32,6 +33,10 @@ public class CreateEnvelopeFromTemplateRecipientsInner {
   public static final String JSON_PROPERTY_EMAIL = "email";
   @jakarta.annotation.Nonnull
   private String email;
+
+  public static final String JSON_PROPERTY_HOST_EMAIL = "host_email";
+  @jakarta.annotation.Nullable
+  private String hostEmail;
 
   public CreateEnvelopeFromTemplateRecipientsInner() { 
   }
@@ -76,6 +81,26 @@ public class CreateEnvelopeFromTemplateRecipientsInner {
   }
 
 
+  public CreateEnvelopeFromTemplateRecipientsInner hostEmail(@jakarta.annotation.Nullable String hostEmail) {
+    this.hostEmail = hostEmail;
+    return this;
+  }
+
+  @jakarta.annotation.Nullable
+  @JsonProperty(value = JSON_PROPERTY_HOST_EMAIL, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public String getHostEmail() {
+    return hostEmail;
+  }
+
+
+  @JsonProperty(value = JSON_PROPERTY_HOST_EMAIL, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public void setHostEmail(@jakarta.annotation.Nullable String hostEmail) {
+    this.hostEmail = hostEmail;
+  }
+
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -86,12 +111,13 @@ public class CreateEnvelopeFromTemplateRecipientsInner {
     }
     CreateEnvelopeFromTemplateRecipientsInner createEnvelopeFromTemplateRecipientsInner = (CreateEnvelopeFromTemplateRecipientsInner) o;
     return Objects.equals(this.name, createEnvelopeFromTemplateRecipientsInner.name) &&
-        Objects.equals(this.email, createEnvelopeFromTemplateRecipientsInner.email);
+        Objects.equals(this.email, createEnvelopeFromTemplateRecipientsInner.email) &&
+        Objects.equals(this.hostEmail, createEnvelopeFromTemplateRecipientsInner.hostEmail);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(name, email);
+    return Objects.hash(name, email, hostEmail);
   }
 
   @Override
@@ -100,6 +126,7 @@ public class CreateEnvelopeFromTemplateRecipientsInner {
     sb.append("class CreateEnvelopeFromTemplateRecipientsInner {\n");
     sb.append("    name: ").append(toIndentedString(name)).append("\n");
     sb.append("    email: ").append(toIndentedString(email)).append("\n");
+    sb.append("    hostEmail: ").append(toIndentedString(hostEmail)).append("\n");
     sb.append("}");
     return sb.toString();
   }
